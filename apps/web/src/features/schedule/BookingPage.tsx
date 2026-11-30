@@ -558,6 +558,7 @@ function BookingForm(props: BookingFormProps) {
                       onFocusDate={(date, index) =>
                         setFocus(index === null ? null : { date, index })
                       }
+                      active={focus ? focus.index : -1}
                     />
                   </div>
                 )}
