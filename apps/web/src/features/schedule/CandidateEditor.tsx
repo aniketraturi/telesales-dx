@@ -31,6 +31,7 @@ export function CandidateEditor({
   onChange,
   attendeeIds = [],
   onFocusDate,
+  active: activeProp,
 }: {
   ownerId: string;
   first: Candidate;
@@ -40,8 +41,47 @@ export function CandidateEditor({
   attendeeIds?: string[];
   /** A candidate was picked or its date changed: show that day beside the form (11/19). */
   onFocusDate?: (date: string, index: number | null) => void;
+  /** The candidate whose day is shown (-1: the first, 上の日時); kept here when not given. */
+  active?: number;
 }) {
   const [picking, setPicking] = useState(false);
+  const [ownActive, setOwnActive] = useState(-1);
+  const active = activeProp ?? ownActive;
+  /** Show this candidate's day: its number lights up, with a short pop (11/30). */
+  const show = (index: number, date: string) => {
+    setOwnActive(index);
+    if (date) onFocusDate?.(date, index < 0 ? null : index);
+  };
+  const badge = (index: number, label: string, date: string) => {
+    const on = active === index;
+    return (
+      <button
+        type="button"
+        aria-pressed={on}
+        aria-label={`候補${label}の日の予定を見る`}
+        title="この日の予定を表示"
+        onClick={() => show(index, date)}
+        className={cn(
+          'flex size-7 shrink-0 cursor-pointer items-center justify-center text-xs font-bold transition-[background-color,color,box-shadow,transform] duration-150 active:scale-90',
+          on
+            ? 'bg-ev-tentative text-white shadow-[0_2px_6px_rgb(0_0_0/0.18)] ring-2 ring-ev-tentative/30'
+            : 'bg-ev-tentative-soft text-ev-tentative hover:bg-ev-tentative/20',
+        )}
+      >
+        {/* Re-mounted when it lights up, so the pop plays each time. */}
+        <span key={on ? 'on' : 'off'} className={on ? 'pick-pop' : undefined}>
+          {label}
+        </span>
+      </button>
+    );
+  };
+  const rowClass = (index: number) =>
+    cn(
+      'flex flex-wrap items-center gap-2 py-1 pr-1 pl-1.5 transition-colors duration-200',
+      active === index
+        ? 'bg-ev-tentative-soft/60 shadow-[inset_3px_0_0_var(--color-ev-tentative)]'
+        : 'shadow-[inset_3px_0_0_transparent]',
+    );
   const all = [first, ...candidates];
   const length = Math.max(15, toMinutes(first.end) - toMinutes(first.start));
   const full = candidates.length >= MAX_CANDIDATES;
@@ -59,12 +99,10 @@ export function CandidateEditor({
     <div className="flex flex-col gap-2">
       <ol className="flex flex-col gap-1.5">
         <li
-          className="flex cursor-pointer flex-wrap items-center gap-2 text-sm"
-          onClick={() => first.date && onFocusDate?.(first.date, null)}
+          className={cn(rowClass(-1), 'cursor-pointer text-sm')}
+          onClick={() => show(-1, first.date)}
         >
-          <span className="flex size-6 items-center justify-center bg-ev-tentative-soft text-xs font-bold text-ev-tentative">
-            1
-          </span>
+          {badge(-1, '1', first.date)}
           <span className="font-medium">
             {first.date ? formatShortDate(first.date) : '―'} {first.start}〜{first.end}
           </span>
@@ -73,20 +111,18 @@ export function CandidateEditor({
         {candidates.map((slot, index) => (
           <li
             key={index}
-            className="flex flex-wrap items-center gap-2"
-            onFocusCapture={() => slot.date && onFocusDate?.(slot.date, index)}
-            onClickCapture={() => slot.date && onFocusDate?.(slot.date, index)}
+            className={rowClass(index)}
+            onFocusCapture={() => active !== index && show(index, slot.date)}
+            onClickCapture={() => show(index, slot.date)}
           >
-            <span className="flex size-6 items-center justify-center bg-ev-tentative-soft text-xs font-bold text-ev-tentative">
-              {index + 2}
-            </span>
+            {badge(index, String(index + 2), slot.date)}
             <DatePicker
               aria-label={`候補${index + 2}の日付`}
               className="w-60"
               value={slot.date}
               onChange={(e) => {
                 update(index, { date: e.target.value });
-                if (e.target.value) onFocusDate?.(e.target.value, index);
+                show(index, e.target.value);
               }}
             />
             <TimePicker
