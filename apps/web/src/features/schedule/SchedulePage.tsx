@@ -222,7 +222,9 @@ export function SchedulePage() {
   // 9:00〜18:00 only, with taller hours filling the view (テレマ 11/18).
   // Telemarketing starts in 9–18 (request 11/27); anyone can switch it.
   const telemaHours = useTelemaHours();
-  const [workHours, setWorkHours] = usePref('workHours', telemaHours);
+  // Telemarketing always sees 9–18 (11/30: never the extended hours); others can switch it.
+  const [workHoursPref, setWorkHours] = usePref('workHours', telemaHours);
+  const workHours = telemaHours || workHoursPref;
   const gridHours = workHours ? { dayStart: WORK_START, dayEnd: WORK_END, fit: true } : {};
   const [hidden, setHidden] = usePref<EventKind[]>('hiddenKinds', []);
   const [railOpen, setRailOpen] = usePref('rail', true);
@@ -663,7 +665,7 @@ export function SchedulePage() {
                 <Sparkles aria-hidden="true" className="size-4" />
                 空き時間
               </button>
-              {(view === 'day' || (view === 'week' && people.length === 1)) && (
+              {!telemaHours && (view === 'day' || (view === 'week' && people.length === 1)) && (
                 <button
                   type="button"
                   aria-pressed={workHours}

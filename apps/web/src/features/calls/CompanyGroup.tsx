@@ -192,6 +192,12 @@ function GroupTable({
         return item.createdAt;
     }
   };
+  // Ties never depend on which office is open (11/30: offices imported together share the same
+  // time, and the open one jumped to the top): registration time, then テレマID, then id.
+  const steady = (a: CompanyListItem, b: CompanyListItem) =>
+    a.createdAt.localeCompare(b.createdAt) ||
+    (a.telemaIdNo ?? '\uffff').localeCompare(b.telemaIdNo ?? '\uffff', 'ja', { numeric: true }) ||
+    a.id.localeCompare(b.id);
   const rows = [...unsorted].sort((a, b) => {
     const x = value(a);
     const y = value(b);
@@ -202,7 +208,7 @@ function GroupTable({
       typeof x === 'number' && typeof y === 'number'
         ? x - y
         : String(x).localeCompare(String(y), 'ja', { numeric: true });
-    return (sort.desc ? -order : order) || a.item.createdAt.localeCompare(b.item.createdAt);
+    return (sort.desc ? -order : order) || steady(a.item, b.item);
   });
   const header = (key: SortKey, label: string, className?: string) => (
     <SortTh

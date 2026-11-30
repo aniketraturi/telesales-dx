@@ -85,6 +85,24 @@ describe('CallRecordExportService', () => {
     expect(row?.getCell(19).value).toBe('新規');
   });
 
+  it('adds one sheet per telemarketer after the sheet with every call', async () => {
+    const other = { ...call, telemarketer: { name: 'テレマ/二号' } };
+    const file = await service([call, other, call], []).build({
+      from: '2026-10-23',
+      to: '2026-10-23',
+    });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(file.content as unknown as ExcelJS.Buffer);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual([
+      '架電結果',
+      'テレマ 一号',
+      'テレマ 二号',
+    ]);
+    expect(workbook.getWorksheet('架電結果')?.rowCount).toBe(4);
+    expect(workbook.getWorksheet('テレマ 一号')?.rowCount).toBe(3);
+    expect(workbook.getWorksheet('テレマ 二号')?.getRow(2).getCell(2).value).toBe('テレマ/二号');
+  });
+
   it('refuses a reversed or over-long period', async () => {
     await expect(service([], []).build({ from: '2026-10-24', to: '2026-10-23' })).rejects.toThrow();
     await expect(service([], []).build({ from: '2025-01-01', to: '2026-10-23' })).rejects.toThrow();

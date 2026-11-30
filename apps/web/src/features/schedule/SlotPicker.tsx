@@ -243,7 +243,8 @@ export function SlotDay({
               : null
         }
         maxHeight={maxHeight}
-        {...(telemaHours ? WORK_HOURS_GRID : {})}
+        // Telemarketing: 9–18 only. Others: from 9:00 too, widened for plans outside (11/30).
+        {...(telemaHours ? WORK_HOURS_GRID : { officeSpan: true, fit: true })}
         step={BOOKING_STEP_MINUTES}
         clickMinutes={DEFAULT_APPOINTMENT_MINUTES}
         bufferMinutes={data.schedule?.travelBufferMinutes}

@@ -231,7 +231,6 @@ export function useAddComment() {
 export async function downloadCallResults(filter: {
   from: string;
   to: string;
-  telemarketerId: string;
   listName: string;
 }): Promise<void> {
   saveFile(
@@ -239,7 +238,6 @@ export async function downloadCallResults(filter: {
       `/call-records/export.xlsx${toQuery({
         from: filter.from,
         to: filter.to,
-        telemarketerId: filter.telemarketerId || undefined,
         listName: filter.listName || undefined,
       })}`,
       '架電結果.xlsx',

@@ -14,6 +14,8 @@ interface DayViewProps {
   dayStart?: number;
   dayEnd?: number;
   fit?: boolean;
+  /** 9–18, widened only for plans outside it (see TimeGrid). */
+  officeSpan?: boolean;
   /** Type an all-day plan into the 終日 row (11/18). */
   onQuickAddAllDay?: (personId: string, title: string) => Promise<unknown>;
   onAllDayDetail?: (personId: string, title: string) => void;
@@ -64,6 +66,7 @@ export function DayView({
   dayStart,
   dayEnd,
   fit,
+  officeSpan,
 }: DayViewProps) {
   const holiday = holidays.find((day) => day.date === date);
   const off = isWeekend(date) || Boolean(holiday);
@@ -81,6 +84,7 @@ export function DayView({
         dayStart={dayStart}
         dayEnd={dayEnd}
         fit={fit}
+        officeSpan={officeSpan}
         maxHeight={maxHeight}
         step={step}
         clickMinutes={clickMinutes}
