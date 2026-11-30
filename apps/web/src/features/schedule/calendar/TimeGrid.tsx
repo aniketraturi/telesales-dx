@@ -77,6 +77,11 @@ interface TimeGridProps {
   onAllDayDetail?: (column: GridColumn, title: string) => void;
   /** Length of the range a single click makes (30 minutes). */
   clickMinutes?: number;
+  /**
+   * Start from office hours (9–18) instead of 5–24, widened only for what lies outside them
+   * (booking dialog, 11/30: no empty early morning to scroll past).
+   */
+  officeSpan?: boolean;
 }
 
 /** How much taller the hours are at least in 9–18 mode. */
@@ -121,6 +126,7 @@ export function TimeGrid({
   onQuickAddAllDay,
   onAllDayDetail,
   fit = false,
+  officeSpan = false,
 }: TimeGridProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLDivElement>(null);
@@ -139,7 +145,15 @@ export function TimeGrid({
     return () => observer.disconnect();
   }, [fit]);
   // 5:00–24:00 (request 11/11), opened scrolled to the morning.
-  const span = visibleSpan(columns.flatMap((column) => column.events));
+  const span = visibleSpan(
+    columns.flatMap((column) => column.events),
+    officeSpan ? { start: WORK_START, end: WORK_END } : undefined,
+  );
+  // The slot being booked stays in view too.
+  if (officeSpan && selection) {
+    span.start = Math.min(span.start, Math.floor(toMinutes(selection.start) / 60) * 60);
+    span.end = Math.max(span.end, Math.ceil(toMinutes(selection.end) / 60) * 60);
+  }
   const dayStart = fixedStart ?? span.start;
   const dayEnd = fixedEnd ?? span.end;
   const pxPerMin = fit

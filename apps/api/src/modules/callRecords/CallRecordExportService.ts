@@ -35,6 +35,15 @@ const COLUMNS: { header: string; width: number }[] = [
   { header: 'リスト名', width: 20 },
 ];
 
+/** A worksheet name Excel accepts: no []:*?/\, at most 31 characters, unique in the book. */
+function sheetName(name: string, taken: Set<string>): string {
+  const base = (name.replace(/[[\]:*?/\\]/g, ' ').trim() || '担当なし').slice(0, 28);
+  let candidate = base;
+  for (let n = 2; taken.has(candidate); n++) candidate = `${base}(${n})`;
+  taken.add(candidate);
+  return candidate;
+}
+
 export interface CallRecordExportFilter {
   from: string;
   to: string;
@@ -44,7 +53,8 @@ export interface CallRecordExportFilter {
 
 /**
  * 架電結果をExcelで書き出す (Sano 10/24 No.7, in place of importing old-system results):
- * one row per call in the period, with the company it was made to. Values are written
+ * one row per call in the period, with the company it was made to. The first sheet has every
+ * call; then one sheet per telemarketer, named after them (request 11/30). Values are written
  * as plain cells, so text like 「=1+1」 stays text and is never run as a formula.
  */
 export class CallRecordExportService {
@@ -92,38 +102,52 @@ export class CallRecordExportService {
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'テレマ・営業DX';
-    const sheet = workbook.addWorksheet('架電結果');
-    sheet.columns = COLUMNS.map((column) => ({ header: column.header, width: column.width }));
-    sheet.getRow(1).font = { bold: true };
-    sheet.views = [{ state: 'frozen', ySplit: 1 }];
     const label = (labels: Map<string, string>, code: string | null) =>
       code ? (labels.get(code) ?? code) : '';
+    const taken = new Set<string>(['架電結果']);
+    const byPerson = new Map<string, typeof rows>();
     for (const row of rows) {
-      sheet.addRow([
-        excelDate(row.calledAt),
-        row.telemarketer.name,
-        label(grades, row.grade),
-        label(results, row.resultCode),
-        row.resultDetail ?? '',
-        row.contactName ?? '',
-        label(interests, row.interestLevel),
-        row.nextCallDate ? row.nextCallDate.toISOString().slice(0, 10) : '',
-        row.avoidUntil ? `${row.avoidUntil.toISOString().slice(0, 10)}まで` : '',
-        row.notes ?? '',
-        row.company.name,
-        row.company.office ?? '',
-        row.company.department ?? '',
-        row.company.phone ?? '',
-        row.company.industry ?? '',
-        row.company.prefecture ?? '',
-        row.company.address ?? '',
-        row.company.url ?? '',
-        label(customerTypes, row.company.customerType),
-        row.company.listName ?? '',
-      ]);
+      const name = row.telemarketer.name;
+      byPerson.set(name, [...(byPerson.get(name) ?? []), row]);
     }
-    sheet.getColumn(1).numFmt = 'yyyy/mm/dd hh:mm';
-    sheet.autoFilter = { from: 'A1', to: { row: 1, column: COLUMNS.length } };
+    const sheets: [string, typeof rows][] = [
+      ['架電結果', rows],
+      ...[...byPerson.keys()]
+        .sort((a, b) => a.localeCompare(b, 'ja'))
+        .map((name): [string, typeof rows] => [sheetName(name, taken), byPerson.get(name) ?? []]),
+    ];
+    for (const [name, sheetRows] of sheets) {
+      const sheet = workbook.addWorksheet(name);
+      sheet.columns = COLUMNS.map((column) => ({ header: column.header, width: column.width }));
+      sheet.getRow(1).font = { bold: true };
+      sheet.views = [{ state: 'frozen', ySplit: 1 }];
+      for (const row of sheetRows) {
+        sheet.addRow([
+          excelDate(row.calledAt),
+          row.telemarketer.name,
+          label(grades, row.grade),
+          label(results, row.resultCode),
+          row.resultDetail ?? '',
+          row.contactName ?? '',
+          label(interests, row.interestLevel),
+          row.nextCallDate ? row.nextCallDate.toISOString().slice(0, 10) : '',
+          row.avoidUntil ? `${row.avoidUntil.toISOString().slice(0, 10)}まで` : '',
+          row.notes ?? '',
+          row.company.name,
+          row.company.office ?? '',
+          row.company.department ?? '',
+          row.company.phone ?? '',
+          row.company.industry ?? '',
+          row.company.prefecture ?? '',
+          row.company.address ?? '',
+          row.company.url ?? '',
+          label(customerTypes, row.company.customerType),
+          row.company.listName ?? '',
+        ]);
+      }
+      sheet.getColumn(1).numFmt = 'yyyy/mm/dd hh:mm';
+      sheet.autoFilter = { from: 'A1', to: { row: 1, column: COLUMNS.length } };
+    }
 
     const stamp = jstDate(this.clock.now()).replaceAll('-', '');
     const content = Buffer.from(await workbook.xlsx.writeBuffer());

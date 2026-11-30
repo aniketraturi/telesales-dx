@@ -128,10 +128,16 @@ export function hoursLabel(minutes: number): string {
 export const VIEW_START = 5 * 60;
 export const VIEW_END = 24 * 60;
 
-/** 5:00–24:00, widened to whole hours when something starts before 5:00. */
-export function visibleSpan(events: readonly CalendarEvent[]): { start: number; end: number } {
-  let start = VIEW_START;
-  let end = VIEW_END;
+/**
+ * 5:00–24:00, widened to whole hours when something starts before 5:00. `base` gives other
+ * hours to start from (9–18 in the booking dialog, 11/30), widened the same way.
+ */
+export function visibleSpan(
+  events: readonly CalendarEvent[],
+  base: { start: number; end: number } = { start: VIEW_START, end: VIEW_END },
+): { start: number; end: number } {
+  let start = base.start;
+  let end = base.end;
   for (const event of events) {
     if (event.allDay) continue;
     const from = jstMinutesOfDay(new Date(event.startsAt));

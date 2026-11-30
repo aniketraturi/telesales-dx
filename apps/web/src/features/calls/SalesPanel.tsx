@@ -41,6 +41,8 @@ import { cn } from '@/components/ui/cn';
 import { Select } from '@/components/ui/Select';
 import { usePermission } from '@/features/auth/hooks/usePermission';
 import { useCurrentUser } from '@/features/auth/hooks/useSession';
+import { WORK_END, WORK_START } from '@/features/schedule/calendar/layout';
+import { useTelemaHours, WORK_HOURS_GRID } from '@/features/schedule/telemaHours';
 import { useFindRep } from '@/features/calls/api';
 import { usePeople } from '@/features/reference/useReference';
 import { useSchedule } from '@/features/schedule/api';
@@ -185,6 +187,7 @@ export function SalesPanel() {
 }
 
 function PanelBody({ panel }: { panel: PanelContext }) {
+  const telemaHours = useTelemaHours();
   const { mode, setMode, company, area, setArea } = panel;
   const navigate = useNavigate();
   const reps = usePeople(Role.Sales);
@@ -424,6 +427,8 @@ function PanelBody({ panel }: { panel: PanelContext }) {
         )}
         {repId && rep ? (
           <TimeGrid
+            // Telemarketing sees office hours only (11/30), never the extended day.
+            {...(telemaHours ? WORK_HOURS_GRID : {})}
             maxHeight={calendarHeight}
             minColumnWidth={mode === 'float' ? 90 : 110}
             onEvent={() => undefined}
@@ -466,6 +471,8 @@ function PanelBody({ panel }: { panel: PanelContext }) {
           />
         ) : (
           <DayTimeline
+            // Telemarketing: office hours only (11/30).
+            fixedHours={telemaHours ? { start: WORK_START, end: WORK_END } : undefined}
             maxHeight={calendarHeight}
             date={date}
             people={people}
