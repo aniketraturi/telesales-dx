@@ -231,7 +231,7 @@ export const APPOINTMENT_PLAN_TYPE: Record<MeetingFormat, string> = {
 };
 
 /** Choices offered for an online meeting; anything else can be typed in. */
-export const ONLINE_TOOLS: readonly string[] = ['Zoom', 'Google Meet', 'Microsoft Teams'];
+export const ONLINE_TOOLS: readonly string[] = ['Microsoft Teams', 'Zoom', 'Google Meet'];
 
 /** Choices offered for 「その他」; anything else can be typed in. */
 export const OTHER_FORMAT_EXAMPLES: readonly string[] = ['来社', '展示会'];

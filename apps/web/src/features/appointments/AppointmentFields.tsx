@@ -410,7 +410,7 @@ export function AppointmentFields({
       {part !== 'essential' && values.format === MeetingFormat.Visit && (
         <FormField
           label="訪問先住所"
-          hint="企業の住所が入っています。訪問先が違うときは書き換えてください（空のときは企業の住所）。"
+          hint="企業の住所が入っています。訪問先が違うときは書き換えてください。"
         >
           {(c) => (
             <TextInput

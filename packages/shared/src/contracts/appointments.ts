@@ -21,7 +21,7 @@ import { companyFieldsSchema } from './companies.js';
 
 const appointmentContactFields = {
   visitAddress: optionalText(300),
-  /** Zoom / Google Meet / Microsoft Teams or written in (online only). */
+  /** Microsoft Teams / Zoom / Google Meet or written in (online only). */
   onlineTool: optionalText(50),
   /** What 「その他」 is, e.g. 来社. */
   formatNote: optionalText(100),
