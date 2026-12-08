@@ -18,7 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Test staging deployment safeguards
-        run: python3 -m unittest discover -s ops -p test_staging_incident.py -v
+        # Exercise the same root-owned receipt checks as the EC2 deployment unit.
+        run: sudo -- python3 -B -m unittest discover -s ops -p test_staging_incident.py -v
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
