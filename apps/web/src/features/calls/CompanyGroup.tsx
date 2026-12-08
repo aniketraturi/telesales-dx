@@ -8,7 +8,7 @@ import {
   Permission,
 } from '@telesales/shared';
 import { ArrowDown, ArrowUp, ArrowUpDown, Building2, CalendarCheck } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { paths } from '@/app/paths';
 import { Alert } from '@/components/ui/Alert';
@@ -314,8 +314,8 @@ function GroupTable({
                   </Td>
                   <Td className={cn(cell, 'tabular-nums')}>{item.phone}</Td>
                   <Td className={cn(cell, 'max-w-72')} title={address || undefined}>
-                    <span className="flex items-center gap-2">
-                      <span className="min-w-0 truncate">{address}</span>
+                    <span className="flex items-start gap-2">
+                      <ExpandableAddress address={address} />
                       <MapLinks address={address} station={item.nearestStation} compact />
                     </span>
                   </Td>
@@ -407,5 +407,41 @@ function SortTh({
         <Icon aria-hidden="true" className={cn('size-3.5', !active && 'opacity-40')} />
       </button>
     </Th>
+  );
+}
+
+/**
+ * A long address is cut off to keep the column narrow; clicking it shows the whole address
+ * on more lines in the same column, and clicking again cuts it off again (12/8). An address
+ * that fits is plain text. Lined up with the middle of the map icons beside it.
+ */
+function ExpandableAddress({ address }: { address: string }) {
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const text = useRef<HTMLSpanElement>(null);
+  // Measured as plain text before it is drawn: wider than the column means cut off.
+  useLayoutEffect(() => {
+    const element = text.current;
+    if (element) setCut(element.scrollWidth > element.clientWidth);
+  }, [address]);
+  if (!cut) {
+    return (
+      <span ref={text} className="min-w-0 truncate py-1.5">
+        {address}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={() => setOpen((value) => !value)}
+      className={cn(
+        'min-w-0 cursor-pointer py-1.5 text-left hover:underline',
+        open ? 'whitespace-normal' : 'truncate',
+      )}
+    >
+      {address}
+    </button>
   );
 }

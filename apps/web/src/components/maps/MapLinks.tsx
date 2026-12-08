@@ -1,5 +1,7 @@
 import { ExternalLink, MapPinned, TrainFront } from 'lucide-react';
+import type { MouseEvent } from 'react';
 import { cn } from '@/components/ui/cn';
+import { openInSideWindow } from '@/components/ui/sideWindow';
 
 /** 「近鉄 大和八木駅 徒歩8分」 → 「大和八木」: the station name 乗換案内 understands. */
 export function stationName(text: string | null | undefined): string | null {
@@ -43,14 +45,19 @@ export function MapLinks({
   const destination = stationName(station) ?? place;
   const link =
     'inline-flex shrink-0 items-center gap-1 border border-line bg-surface text-xs font-bold text-link transition-colors hover:border-main-line hover:bg-main-soft';
+  // In the window beside the app (12/8); inside a clickable row, do not pick the row.
+  const openBesideApp = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.stopPropagation();
+    openInSideWindow(event);
+  };
   return (
-    <span className={cn('inline-flex flex-wrap gap-1.5', className)}>
+    // In tables the two icons always stay side by side at full size, however long the address.
+    <span className={cn('inline-flex gap-1.5', compact ? 'shrink-0' : 'flex-wrap', className)}>
       <a
         href={yahooMapRouteUrl(place)}
         target="_blank"
         rel="noopener noreferrer"
-        // Inside a clickable row (the office table): open the map, do not pick the row.
-        onClick={(event) => event.stopPropagation()}
+        onClick={openBesideApp}
         title="Yahoo!マップでルートを調べる（出発地は空欄）"
         aria-label={compact ? 'Yahoo!マップでルート' : undefined}
         className={cn(link, compact ? 'size-7 justify-center' : 'h-7 px-2')}
@@ -67,7 +74,7 @@ export function MapLinks({
         href={yahooTransitUrl(destination)}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={(event) => event.stopPropagation()}
+        onClick={openBesideApp}
         title={`乗換案内で「${destination}」までを調べる（出発地は空欄）`}
         aria-label={compact ? '乗換案内' : undefined}
         className={cn(link, compact ? 'size-7 justify-center' : 'h-7 px-2')}

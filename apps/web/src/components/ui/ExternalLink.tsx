@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { openInSideWindow } from './sideWindow';
 
 /**
  * A stored address as a link only when it is a web page (11/18 audit): http(s) as it is, a bare
@@ -17,7 +18,10 @@ export function webUrlOf(value: string | null | undefined): string | null {
   return null;
 }
 
-/** Opens in a new tab without giving the page access back to the app. */
+/**
+ * Opens in the window beside the app (12/8; a new tab on a phone or with Ctrl-click), without
+ * giving the page access back to the app.
+ */
 export function ExternalLink({
   value,
   className = 'break-all text-link',
@@ -29,7 +33,13 @@ export function ExternalLink({
   const href = webUrlOf(value);
   if (!href) return <span className="break-all">{value}</span>;
   return (
-    <a className={className} href={href} target="_blank" rel="noreferrer noopener">
+    <a
+      className={className}
+      href={href}
+      target="_blank"
+      rel="noreferrer noopener"
+      onClick={openInSideWindow}
+    >
       {value}
     </a>
   );
