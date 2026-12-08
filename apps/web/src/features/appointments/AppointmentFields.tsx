@@ -35,6 +35,8 @@ export interface CompanyValues {
 export interface AppointmentValues {
   format: MeetingFormat | '';
   visitAddress: string;
+  /** The company's 最寄駅 (12/8): saved to the company when changed here. */
+  nearestStation: string;
   onlineTool: string;
   formatNote: string;
   contactName: string;
@@ -66,6 +68,7 @@ export const emptyCompany: CompanyValues = {
 export const emptyAppointment: AppointmentValues = {
   format: '',
   visitAddress: '',
+  nearestStation: '',
   onlineTool: '',
   formatNote: '',
   contactName: '',
@@ -103,6 +106,7 @@ export function appointmentValuesOf(appointment: AppointmentDetail): Appointment
   return {
     format: appointment.format,
     visitAddress: appointment.visitAddress ?? '',
+    nearestStation: appointment.company.nearestStation ?? '',
     onlineTool: appointment.onlineTool ?? '',
     formatNote: appointment.formatNote ?? '',
     contactName: appointment.contactName ?? '',
@@ -136,6 +140,20 @@ export function appointmentRequestFields(values: AppointmentValues) {
     listName: values.listName || null,
     isNewAppointment: values.isNewAppointment,
   };
+}
+
+/**
+ * The company's 最寄駅, sent only when it was changed in the form, so that opening and saving
+ * the form never undoes a change made on the company page in the meantime.
+ */
+export function stationRequestField(
+  values: AppointmentValues,
+  companyStation: string | null | undefined,
+): { nearestStation?: string } {
+  // A draft saved before 最寄駅 was on the form has none: leave the company's as it is.
+  if (values.nearestStation === undefined) return {};
+  const station = values.nearestStation.trim();
+  return station === (companyStation ?? '').trim() ? {} : { nearestStation: station };
 }
 
 const COMPANY_FIELDS: {
@@ -221,6 +239,11 @@ interface AppointmentFieldsProps {
    * 備考・メモ, always in view; `rest` is everything else, folded away below.
    */
   part?: 'all' | 'essential' | 'rest';
+  /**
+   * 最寄駅 under 訪問先住所 (12/8). Off when the company is typed in on the same page: its
+   * 最寄駅 is already in the company fields there.
+   */
+  showStation?: boolean;
 }
 
 const FORMAT_CHOICES: { format: MeetingFormat; icon: ReactNode; hint: string }[] = [
@@ -318,6 +341,7 @@ export function AppointmentFields({
   telema = false,
   showBookedOn = false,
   part = 'all',
+  showStation = true,
 }: AppointmentFieldsProps) {
   const customerTypes = useOptionList(OptionCategory.CustomerType);
   const telemas = usePeople(Role.Telema);
@@ -408,18 +432,37 @@ export function AppointmentFields({
       )}
       {/* Quick booking: 訪問先住所 and the tool are optional, folded away with the rest. */}
       {part !== 'essential' && values.format === MeetingFormat.Visit && (
-        <FormField
-          label="訪問先住所"
-          hint="企業の住所が入っています。訪問先が違うときは書き換えてください。"
-        >
-          {(c) => (
-            <TextInput
-              {...c}
-              value={values.visitAddress}
-              onChange={(e) => set('visitAddress', e.target.value)}
-            />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <FormField
+              label="訪問先住所"
+              hint="企業の住所が入っています。訪問先が違うときは書き換えてください。"
+            >
+              {(c) => (
+                <TextInput
+                  {...c}
+                  value={values.visitAddress}
+                  onChange={(e) => set('visitAddress', e.target.value)}
+                />
+              )}
+            </FormField>
+          </div>
+          {showStation && (
+            <FormField
+              label="最寄駅"
+              hint="企業情報の最寄駅です。ここで直すと企業情報も変わります。"
+            >
+              {(c) => (
+                <TextInput
+                  {...c}
+                  value={values.nearestStation ?? ''}
+                  maxLength={100}
+                  onChange={(e) => set('nearestStation', e.target.value)}
+                />
+              )}
+            </FormField>
           )}
-        </FormField>
+        </div>
       )}
       {part !== 'essential' && values.format === MeetingFormat.Online && (
         <ChoiceChips

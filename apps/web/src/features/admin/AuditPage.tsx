@@ -127,6 +127,7 @@ const FIELDS: Record<string, string> = {
   memo: 'メモ',
   phone: '電話番号',
   address: '住所',
+  nearestStation: '最寄駅',
   url: 'URL',
   prefecture: '都道府県',
   city: '市区町村',
