@@ -41,6 +41,8 @@ export const EXACT: Readonly<Record<string, string>> = {
   確認: 'Check',
   '企業の住所が入っています。訪問先が違うときは書き換えてください。':
     'The company address is filled in. Change it if the visit is elsewhere.',
+  '企業情報の最寄駅です。ここで直すと企業情報も変わります。':
+    "The company's nearest station. Changing it here changes the company info too.",
   // Schedule requests 11/27
   ほかの営業: 'Other sales reps',
   '同じ打ち合わせに一緒に行く人（同席）': 'Going to the same meeting (attending)',

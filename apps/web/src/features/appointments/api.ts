@@ -18,6 +18,7 @@ import type {
   UpdateEmailDraftRequest,
 } from '@telesales/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { callsKeys } from '@/features/calls/api';
 import { apiClient, saveFile, toQuery } from '@/lib/api/ApiClient';
 
 export type MailKind = 'booking' | 'cancellation' | 'dayBefore';
@@ -74,6 +75,8 @@ function useAppointmentMutation<TVariables, TResult>(
       if (result && typeof result === 'object' && 'abilities' in result) {
         const detail = result as unknown as AppointmentDetail;
         client.setQueryData(appointmentKeys.detail(detail.id), detail);
+        // 最寄駅 changed from the appointment form is saved to the company (12/8).
+        void client.invalidateQueries({ queryKey: callsKeys.company(detail.company.id) });
       }
       void client.invalidateQueries({ queryKey: appointmentKeys.all });
       void client.invalidateQueries({ queryKey: ['schedule'] });

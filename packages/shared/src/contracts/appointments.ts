@@ -41,6 +41,16 @@ const appointmentContactFields = {
   customerType: optionalText(48),
   listName: optionalText(200),
   isNewAppointment: z.boolean().default(false),
+  /**
+   * 最寄駅 is the company's own, the same everywhere (12/8): sent only when it was changed in the
+   * form, and then saved to the company. Left out: the company's stays as it is; empty: cleared.
+   */
+  nearestStation: z
+    .string()
+    .trim()
+    .max(100)
+    .nullish()
+    .transform((value) => (value === undefined ? undefined : value || null)),
 };
 
 export const createAppointmentRequestSchema = z

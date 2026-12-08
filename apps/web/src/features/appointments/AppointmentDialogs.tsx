@@ -32,6 +32,7 @@ import {
   type AppointmentValues,
   appointmentValuesOf,
   missingAppointmentFields,
+  stationRequestField,
 } from './AppointmentFields';
 import {
   useCancelAppointment,
@@ -325,6 +326,7 @@ export function EditDetailsDialog({
         expectedVersion: appointment.version,
         format: values.format || appointment.format,
         ...appointmentRequestFields(values),
+        ...stationRequestField(values, appointment.company.nearestStation),
         ...(telema && values.bookedById ? { bookedById: values.bookedById } : {}),
       },
       {

@@ -83,6 +83,36 @@ function snapshot(row: { startsAt: Date; endsAt: Date; salesRep: { id: string; n
   };
 }
 
+interface StationChange {
+  companyId: string;
+  before: string | null;
+  after: string | null;
+}
+
+/**
+ * 最寄駅 is the company's own (12/8): changed from the appointment form, it is saved to the
+ * company, so the company page, the appointment and the mail all show the same station.
+ * `undefined` (not changed in the form) leaves it as it is.
+ */
+export async function saveCompanyStation(
+  tx: Prisma.TransactionClient,
+  companyId: string,
+  station: string | null | undefined,
+): Promise<StationChange | null> {
+  if (station === undefined) {
+    return null;
+  }
+  const company = await tx.company.findUniqueOrThrow({
+    where: { id: companyId },
+    select: { nearestStation: true },
+  });
+  if (company.nearestStation === station) {
+    return null;
+  }
+  await tx.company.update({ where: { id: companyId }, data: { nearestStation: station } });
+  return { companyId, before: company.nearestStation, after: station };
+}
+
 /**
  * Booking and changing appointments. An appointment and its schedule plan are written
  * together inside a per-rep lock; a change moves the same appointment and never creates
@@ -156,6 +186,7 @@ export class AppointmentBookingService {
     }
     const candidateGroupId = candidates.length > 0 ? randomUUID() : null;
     let appointmentId: string;
+    let stationChange: StationChange | null = null;
     try {
       appointmentId = await this.prisma.$transaction(async (tx) => {
         await this.guard.lockRep(tx, command.salesRepId);
@@ -190,6 +221,10 @@ export class AppointmentBookingService {
           }
         }
         const companyId = await this.resolveCompany(tx, actor, command);
+        // A company typed in on this page brings its own 最寄駅; only a registered one is changed.
+        if (command.companyId) {
+          stationChange = await saveCompanyStation(tx, companyId, command.nearestStation);
+        }
         const company = await tx.company.findUniqueOrThrow({ where: { id: companyId } });
 
         const appointment = await tx.appointment.create({
@@ -270,6 +305,7 @@ export class AppointmentBookingService {
     }
 
     const detail = await this.queries.detail(actor, appointmentId);
+    await this.recordStationChange(actor, stationChange);
     await this.audit.record({
       action: AuditAction.AppointmentCreated,
       actorUserId: actor.id,
@@ -343,7 +379,7 @@ export class AppointmentBookingService {
       isNewAppointment: command.isNewAppointment,
       ...(command.bookedById ? { bookedById: command.bookedById } : {}),
     };
-    await this.prisma.$transaction(async (tx) => {
+    const stationChange = await this.prisma.$transaction(async (tx) => {
       const result = await tx.appointment.updateMany({
         where: { id, version: command.expectedVersion },
         data: { ...data, version: { increment: 1 } },
@@ -356,7 +392,9 @@ export class AppointmentBookingService {
         where: { appointmentId: id },
         data: { type: APPOINTMENT_PLAN_TYPE[command.format] },
       });
+      return saveCompanyStation(tx, row.companyId, command.nearestStation);
     });
+    await this.recordStationChange(actor, stationChange);
     const before = Object.fromEntries(
       Object.keys(data).map((key) => [key, row[key as keyof typeof row] ?? null]),
     );
@@ -582,6 +620,19 @@ export class AppointmentBookingService {
       title: `変更依頼に対応しました：${detail.company.name}`,
       linkPath: `/appointments/${detail.id}`,
       actorId: actor.id,
+    });
+  }
+
+  /** A 最寄駅 changed from the appointment form shows in the company's change history. */
+  private async recordStationChange(actor: Actor, change: StationChange | null): Promise<void> {
+    if (!change) return;
+    await this.audit.record({
+      action: AuditAction.CompanyUpdated,
+      actorUserId: actor.id,
+      targetType: 'company',
+      targetId: change.companyId,
+      before: { nearestStation: change.before },
+      after: { nearestStation: change.after },
     });
   }
 

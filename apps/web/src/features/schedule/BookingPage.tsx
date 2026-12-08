@@ -50,6 +50,7 @@ import {
   emptyAppointment,
   emptyCompany,
   missingAppointmentFields,
+  stationRequestField,
 } from '@/features/appointments/AppointmentFields';
 import { usePermission } from '@/features/auth/hooks/usePermission';
 import { useCurrentUser } from '@/features/auth/hooks/useSession';
@@ -150,6 +151,8 @@ function initialValues(
     contactPhone: company?.phone ?? '',
     // 訪問先住所 (11/27): the company's address, ready when 訪問 is chosen; can be changed.
     visitAddress: company?.address ?? '',
+    // 最寄駅 (12/8): the company's own; changed here, it changes the company too.
+    nearestStation: company?.nearestStation ?? '',
     handoverNotes: [latest?.resultDetail, latest?.notes].filter(Boolean).join('\n'),
     isNewAppointment: source === AppointmentSource.CallStatus,
   };
@@ -329,6 +332,8 @@ function BookingForm(props: BookingFormProps) {
           }))
         : [],
     ...appointmentRequestFields(values),
+    // A company typed in here brings its 最寄駅 in `company`.
+    ...(company ? stationRequestField(values, company.nearestStation) : {}),
   });
 
   const submit = () =>
@@ -698,7 +703,12 @@ function BookingForm(props: BookingFormProps) {
                   exclude={['name']}
                 />
               )}
-              <AppointmentFields values={values} onChange={setValues} part="rest" />
+              <AppointmentFields
+                values={values}
+                onChange={setValues}
+                part="rest"
+                showStation={!needsCompany}
+              />
             </div>
           </details>
         </div>
@@ -902,6 +912,7 @@ function BookingForm(props: BookingFormProps) {
               onChange={setValues}
               telema={!salesBooked}
               showBookedOn
+              showStation={!needsCompany}
             />
           </StepCard>
 
