@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <!--
+      Other sites opened from the app (website, map and transit links) are not told which page
+      of the app they came from. The window beside the app is loaded by script, where a link's
+      noreferrer does not apply.
+    -->
+    <meta name="referrer" content="same-origin" />
+    <!--
       Browser page translation (e.g. Chrome's) rewrites the text React manages and
       crashes the app ("insertBefore … not a child of this node"). English is offered
       by the app's own language switch instead.
