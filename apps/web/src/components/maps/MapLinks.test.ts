@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stationName, yahooMapRouteUrl, yahooTransitUrl } from './MapLinks';
+import { stationName, yahooMapRouteUrl, yahooMapSearchUrl, yahooTransitUrl } from './MapLinks';
 
 describe('Yahoo! map links (request 11/27)', () => {
   it('reads the station name out of a 最寄駅 note', () => {
@@ -17,5 +17,14 @@ describe('Yahoo! map links (request 11/27)', () => {
     expect(yahooTransitUrl('本町')).toBe(
       'https://transit.yahoo.co.jp/?from=&to=%E6%9C%AC%E7%94%BA',
     );
+  });
+});
+
+describe('yahooMapSearchUrl', () => {
+  it('puts the whole address in the keyword box', () => {
+    expect(yahooMapSearchUrl('姫路市北条宮の町385 永井ビル4F')).toBe(
+      `https://map.yahoo.co.jp/search?q=${encodeURIComponent('姫路市北条宮の町385 永井ビル4F')}`,
+    );
+    expect(yahooMapSearchUrl('a&b#c')).toBe('https://map.yahoo.co.jp/search?q=a%26b%23c');
   });
 });
