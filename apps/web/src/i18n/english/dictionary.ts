@@ -37,6 +37,13 @@ export const EXACT: Readonly<Record<string, string>> = {
   '回避・電話なし': 'Avoided / no phone',
   'Yahoo!マップ': 'Yahoo! Map',
   乗換案内: 'Transit',
+  // Map buttons 12/8: 地図 (the place), ルート (route on Yahoo!マップ), 乗換案内
+  地図: 'Map',
+  ルート: 'Route',
+  'Yahoo!マップで住所を検索して地図に表示': 'Find the address on Yahoo! Map',
+  'Yahoo!マップで地図を表示': 'Show on Yahoo! Map',
+  'Yahoo!マップでルートを調べる（出発地は空欄）': 'Route on Yahoo! Map (start left empty)',
+  'Yahoo!マップでルート': 'Route on Yahoo! Map',
   サイト: 'Site',
   確認: 'Check',
   '企業の住所が入っています。訪問先が違うときは書き換えてください。':

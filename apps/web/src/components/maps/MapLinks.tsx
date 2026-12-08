@@ -1,4 +1,4 @@
-import { ExternalLink, MapPinned, TrainFront } from 'lucide-react';
+import { ExternalLink, MapPinned, Route, TrainFront } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { cn } from '@/components/ui/cn';
 import { openInSideWindow } from '@/components/ui/sideWindow';
@@ -13,6 +13,14 @@ export function stationName(text: string | null | undefined): string | null {
   return name.replace(/^(JR|地下鉄|市営地下鉄)/, '') || null;
 }
 
+/**
+ * Yahoo!マップ with the address in the keyword box (12/8): the place on the map. The format is
+ * Yahoo!地図's published one, https://map.yahoo.co.jp/search?q={検索クエリ} (2022-02-18).
+ */
+export function yahooMapSearchUrl(address: string): string {
+  return `https://map.yahoo.co.jp/search?q=${encodeURIComponent(address)}`;
+}
+
 /** Yahoo!マップ route search with the place as the goal and the start left empty. */
 export function yahooMapRouteUrl(address: string): string {
   return `https://map.yahoo.co.jp/route/train?from=&to=${encodeURIComponent(address)}`;
@@ -24,8 +32,9 @@ export function yahooTransitUrl(destination: string): string {
 }
 
 /**
- * Two buttons next to an address (request 11/27): the route on Yahoo!マップ and Yahoo!乗換案内,
- * with the place as the destination and the starting point left for the person to fill in.
+ * Three buttons next to an address: the place on Yahoo!マップ (12/8), the route there on
+ * Yahoo!マップ and Yahoo!乗換案内 (request 11/27), with the place as the destination and the
+ * starting point left for the person to fill in.
  */
 export function MapLinks({
   address,
@@ -50,48 +59,58 @@ export function MapLinks({
     event.stopPropagation();
     openInSideWindow(event);
   };
+  const buttons = [
+    {
+      // 地図 (12/8): Yahoo!マップ with the address in the keyword box, showing the place.
+      label: '地図',
+      href: yahooMapSearchUrl(place),
+      title: 'Yahoo!マップで住所を検索して地図に表示',
+      iconLabel: 'Yahoo!マップで地図を表示',
+      icon: MapPinned,
+    },
+    {
+      label: 'ルート',
+      href: yahooMapRouteUrl(place),
+      title: 'Yahoo!マップでルートを調べる（出発地は空欄）',
+      iconLabel: 'Yahoo!マップでルート',
+      icon: Route,
+    },
+    {
+      label: '乗換案内',
+      href: yahooTransitUrl(destination),
+      title: `乗換案内で「${destination}」までを調べる（出発地は空欄）`,
+      iconLabel: '乗換案内',
+      icon: TrainFront,
+    },
+  ];
   return (
-    // In tables the two icons always stay side by side at full size, however long the address.
+    // In tables the icons always stay side by side at full size, however long the address.
     <span className={cn('inline-flex gap-1.5', compact ? 'shrink-0' : 'flex-wrap', className)}>
-      <a
-        href={yahooMapRouteUrl(place)}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={openBesideApp}
-        title="Yahoo!マップでルートを調べる（出発地は空欄）"
-        aria-label={compact ? 'Yahoo!マップでルート' : undefined}
-        className={cn(link, compact ? 'size-7 justify-center' : 'h-7 px-2')}
-      >
-        <MapPinned aria-hidden="true" className="size-3.5" />
-        {!compact && (
-          <>
-            Yahoo!マップ
-            <ExternalLink aria-hidden="true" className="size-3 opacity-60" />
-          </>
-        )}
-      </a>
-      <a
-        href={yahooTransitUrl(destination)}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={openBesideApp}
-        title={`乗換案内で「${destination}」までを調べる（出発地は空欄）`}
-        aria-label={compact ? '乗換案内' : undefined}
-        className={cn(link, compact ? 'size-7 justify-center' : 'h-7 px-2')}
-      >
-        <TrainFront aria-hidden="true" className="size-3.5" />
-        {!compact && (
-          <>
-            乗換案内
-            <ExternalLink aria-hidden="true" className="size-3 opacity-60" />
-          </>
-        )}
-      </a>
+      {buttons.map(({ label, href, title, iconLabel, icon: Icon }) => (
+        <a
+          key={label}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={openBesideApp}
+          title={title}
+          aria-label={compact ? iconLabel : undefined}
+          className={cn(link, compact ? 'size-7 justify-center' : 'h-7 px-2')}
+        >
+          <Icon aria-hidden="true" className="size-3.5" />
+          {!compact && (
+            <>
+              {label}
+              <ExternalLink aria-hidden="true" className="size-3 opacity-60" />
+            </>
+          )}
+        </a>
+      ))}
     </span>
   );
 }
 
-/** An address with the two map buttons under it. */
+/** An address with the map buttons under it. */
 export function AddressWithMaps({
   address,
   station,
