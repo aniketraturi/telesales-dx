@@ -44,7 +44,8 @@ export function MapLinks({
   const link =
     'inline-flex shrink-0 items-center gap-1 border border-line bg-surface text-xs font-bold text-link transition-colors hover:border-main-line hover:bg-main-soft';
   return (
-    <span className={cn('inline-flex flex-wrap gap-1.5', className)}>
+    // In tables the two icons always stay side by side at full size, however long the address.
+    <span className={cn('inline-flex gap-1.5', compact ? 'shrink-0' : 'flex-wrap', className)}>
       <a
         href={yahooMapRouteUrl(place)}
         target="_blank"
