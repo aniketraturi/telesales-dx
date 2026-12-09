@@ -18,15 +18,18 @@ CREATE INDEX "appointments_follow_up_state_idx" ON "appointments"("follow_up_sta
 ALTER TABLE "appointments" ADD CONSTRAINT "appointments_follow_up_by_id_fkey"
   FOREIGN KEY ("follow_up_by_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- N21: every change of 変更の対応, on screen to all telemarketers (and the rep when the date
--- is given up or kept). N22: 調整待ち still open 3, 5 and 10 days later, to all telemarketers.
+-- N21: every change of 変更の対応, on screen to all telemarketers.
+-- N22: 調整待ち still open 3, 5 and 10 days later, to all telemarketers.
+-- N23: the same change for the rep (予定 / 調整待ち / 元の日程で確定), on screen and by e-mail
+--      so nobody visits by mistake (12/9: e-mail to sales too). 済み reaches the rep as N6.
 INSERT INTO "notice_settings" ("code", "name", "is_enabled", "sends_email", "send_time", "days_before", "updated_at") VALUES
   ('N21', '変更の対応（モ変・先変）',       true,  false, NULL,    '{}',    now()),
-  ('N22', '調整待ちのリマインド',           true,  false, '09:00', '{}',    now())
+  ('N22', '調整待ちのリマインド',           true,  false, '09:00', '{}',    now()),
+  ('N23', '変更の対応（営業へ）',           true,  true,  NULL,    '{}',    now())
 ON CONFLICT ("code") DO NOTHING;
 
 INSERT INTO "notice_recipients" ("id", "notice_code", "field", "kind", "value") VALUES
   (gen_random_uuid(), 'N21', 'TO', 'ROLE',    'TELEMA'),
-  (gen_random_uuid(), 'N21', 'TO', 'CONTEXT', 'ASSIGNED_REP'),
-  (gen_random_uuid(), 'N22', 'TO', 'ROLE',    'TELEMA')
+  (gen_random_uuid(), 'N22', 'TO', 'ROLE',    'TELEMA'),
+  (gen_random_uuid(), 'N23', 'TO', 'CONTEXT', 'ASSIGNED_REP')
 ON CONFLICT DO NOTHING;

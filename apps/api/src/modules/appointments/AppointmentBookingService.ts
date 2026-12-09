@@ -667,7 +667,7 @@ export class AppointmentBookingService {
       : command.state === FollowUpState.Kept
         ? `【${label}】${detail.company.name}：${when} のままです`
         : `【${label}】${detail.company.name}：${when}（あとで日程を変更します）`;
-    // The rep is told when the date is given up or kept, so nobody visits by mistake.
+    // The rep is told on screen and by e-mail (N23), so nobody visits by mistake.
     await this.notifyFollowUp(actor, detail, {
       title,
       body: command.note ?? undefined,
@@ -676,20 +676,30 @@ export class AppointmentBookingService {
     return detail;
   }
 
-  /** N21: every change of 変更の対応 goes to all telemarketers (12/9), and the rep if asked. */
+  /**
+   * N21: every change of 変更の対応 goes to all telemarketers on screen (12/9). N23: the rep,
+   * if asked, on screen and by e-mail — a notice of its own so the rep's mail is switched
+   * separately from the telemarketers' in 管理 → 通知の宛先.
+   */
   private async notifyFollowUp(
     actor: Actor,
     detail: AppointmentDetail,
     notice: { title: string; body?: string; toRep: boolean },
   ): Promise<void> {
-    await this.notifications.notify({
-      code: NoticeCode.FollowUpChanged,
+    const event = {
       title: notice.title,
       body: notice.body,
       linkPath: `/appointments/${detail.id}`,
       actorId: actor.id,
-      context: notice.toRep ? { ASSIGNED_REP: [detail.salesRep.id] } : {},
-    });
+    };
+    await this.notifications.notify({ code: NoticeCode.FollowUpChanged, ...event });
+    if (notice.toRep) {
+      await this.notifications.notify({
+        code: NoticeCode.FollowUpToRep,
+        ...event,
+        context: { ASSIGNED_REP: [detail.salesRep.id] },
+      });
+    }
   }
 
   /**

@@ -207,6 +207,7 @@ export const NoticeCode = {
   Feedback: 'N20',
   FollowUpChanged: 'N21',
   OnHoldReminder: 'N22',
+  FollowUpToRep: 'N23',
 } as const;
 export type NoticeCode = (typeof NoticeCode)[keyof typeof NoticeCode];
 

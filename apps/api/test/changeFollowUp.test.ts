@@ -167,8 +167,12 @@ describe('setFollowUp', () => {
     expect(update).toMatchObject({ followUpState: 'PENDING', followUpReason: 'OUR_SIDE' });
     expect(update.status).toBeUndefined();
     expect(writes.some((w) => w.model === 'schedulePlan')).toBe(false);
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toMatchObject({ code: 'N21', context: { ASSIGNED_REP: [REP] } });
+    expect(notices).toHaveLength(2);
+    // Telemarketers on screen (N21); the rep on screen and by e-mail, as its own notice (N23).
+    expect(notices[0]).toMatchObject({ code: 'N21' });
+    expect(notices[0]?.context).toBeUndefined();
+    expect(notices[1]).toMatchObject({ code: 'N23', context: { ASSIGNED_REP: [REP] } });
+    expect(notices[1]?.title).toBe(notices[0]?.title);
     expect(notices[0]?.title).toContain('【モ変予定】');
   });
 
@@ -189,6 +193,10 @@ describe('setFollowUp', () => {
     expect((plan?.args.data as { deletedAt: unknown }).deletedAt).toBeInstanceOf(Date);
     expect(notices[0]?.title).toContain('【先変調整待ち】');
     expect(notices[0]?.title).toContain('予定はなくなりました');
+    expect(notices.find((n) => n.code === 'N23')).toMatchObject({
+      context: { ASSIGNED_REP: [REP] },
+      title: notices[0]?.title,
+    });
   });
 
   it('keeps the reason chosen before when it is not sent again', async () => {
@@ -258,6 +266,8 @@ describe('reschedule and 変更の対応', () => {
     expect(closed?.data).toMatchObject({ status: 'DONE' });
     expect(notices.some((n) => n.title.startsWith('変更依頼に対応しました'))).toBe(true);
     expect(notices.some((n) => n.code === 'N21' && n.title.includes('【先変済み】'))).toBe(true);
+    // The rep already has N6 for the new date, so no N23 on top of it.
+    expect(notices.some((n) => n.code === 'N23')).toBe(false);
   });
 
   it('puts a 調整待ち appointment back on the calendar, also on its original date', async () => {
