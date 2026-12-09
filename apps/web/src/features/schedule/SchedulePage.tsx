@@ -9,7 +9,9 @@ import {
   weekdayJa,
 } from '@telesales/shared';
 import {
+  CalendarDays,
   CalendarOff,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -22,17 +24,27 @@ import {
   PanelLeft,
   Plus,
   Search,
+  SlidersHorizontal,
   Sparkles,
   UserPlus,
   Video,
   X,
 } from 'lucide-react';
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Link, useHref, useSearchParams } from 'react-router';
 import { paths } from '@/app/paths';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { Dialog } from '@/components/ui/Dialog';
+import { MenuButton, menuItemClass } from '@/components/ui/MenuButton';
 import { QueryState } from '@/components/ui/QueryState';
 import { Segmented } from '@/components/ui/Segmented';
 import { StickyTop } from '@/components/ui/StickyTop';
@@ -71,6 +83,7 @@ import { TimeOffDialog } from './TimeOffDialog';
 import { PersonSummary, WeekView, weekTotals } from './WeekView';
 import { personColor } from './calendar/people';
 import { useViewState } from '@/lib/viewState';
+import { PHONE_QUERY, useIsPhone } from '@/lib/useMediaQuery';
 
 type View = 'day' | 'workweek' | 'week' | 'month' | 'list';
 
@@ -82,6 +95,27 @@ const VIEWS: { value: View; label: string; hint: string }[] = [
   { value: 'month', label: '月', hint: '月（M）' },
   { value: 'list', label: 'リスト', hint: 'リスト（L）' },
 ];
+
+/** Phones (12/9): seven columns don't fit, so no 週 or 稼働日 there. */
+const PHONE_VIEWS = VIEWS.filter(
+  (option) => option.value !== 'week' && option.value !== 'workweek',
+);
+
+type Sort = 'name' | 'free' | 'busy';
+const SORT_OPTIONS: { value: Sort; label: string }[] = [
+  { value: 'name', label: '並び：名前順' },
+  { value: 'free', label: '並び：空きが多い順' },
+  { value: 'busy', label: '並び：アポが多い順' },
+];
+
+/** One of the add buttons (休みを入力, アポの登録, 予定を追加): a link or an action. */
+interface AddAction {
+  key: string;
+  label: string;
+  icon: ReactNode;
+  to?: string;
+  run?: () => void;
+}
 
 const KINDS: EventKind[] = [
   'appointment',
@@ -158,6 +192,12 @@ export function SchedulePage() {
   const [room, setRoom] = useState(600);
   useLayoutEffect(() => {
     const measure = () => {
+      // Phones (12/9): the top scrolls away, so the calendar gets the screen between the top
+      // bar (52 px) and the bottom menu (56 px), less the member menu row and a margin.
+      if (window.matchMedia?.(PHONE_QUERY).matches) {
+        setRoom(Math.max(320, Math.floor(window.innerHeight - 52 - 56 - 96)));
+        return;
+      }
       const top = (viewBox.current?.getBoundingClientRect().top ?? 0) + window.scrollY;
       // Under it: the member menu row, the hint line and the page's bottom padding.
       setRoom(Math.max(320, Math.floor(window.innerHeight - top - 96)));
@@ -171,9 +211,13 @@ export function SchedulePage() {
   const fullScreen = useFullScreen(pageRef);
   const [params, setParams] = useSearchParams();
   const date = params.get('date') ?? todayJst();
-  const requested =
+  const phone = useIsPhone();
+  const asked =
     (params.get('view') as View | null) ??
     (window.matchMedia?.('(max-width: 640px)').matches ? 'list' : 'week');
+  // Phones (12/9): a link or saved view to 週 or 稼働日 shows the list from that week's Monday.
+  const phoneWeek = phone && (asked === 'week' || asked === 'workweek');
+  const requested: View = phoneWeek ? 'list' : asked;
   // 稼働日 is the week view with Monday–Friday only; everything else treats it as a week.
   const workWeek = requested === 'workweek';
   const view: Exclude<View, 'workweek'> = workWeek ? 'week' : requested;
@@ -198,7 +242,7 @@ export function SchedulePage() {
   const canSalesBook = usePermission(Permission.ManageSalesAppointments);
   const canTelemaBook = usePermission(Permission.ManageTelemaAppointments);
 
-  const { from, to } = rangeFor(requested, date);
+  const { from, to } = rangeFor(requested, phoneWeek ? startOfWeek(date) : date);
   // useHref adds the path the app is served under (e.g. /telesales-dx/); a bare path 404s there.
   // Every sales rep is printed (request 11/2), whoever is shown on screen.
   const printHref = useHref(`${paths.schedulePrint}?${new URLSearchParams({ date }).toString()}`);
@@ -229,7 +273,9 @@ export function SchedulePage() {
   const gridHours = workHours ? { dayStart: WORK_START, dayEnd: WORK_END, fit: true } : {};
   const [hidden, setHidden] = usePref<EventKind[]>('hiddenKinds', []);
   const [railOpen, setRailOpen] = usePref('rail', true);
-  const [sort, setSort] = usePref<'name' | 'free' | 'busy'>('sort', 'name');
+  const [sort, setSort] = usePref<Sort>('sort', 'name');
+  // The side panel as a sheet, on phones and tablets where it has no room beside the calendar.
+  const [calendarSheet, setCalendarSheet] = useState(false);
   const [groups, setGroups] = usePref<SavedGroup[]>('groups', []);
   const [page, setPage] = useState(0);
   const [help, setHelp] = useState(false);
@@ -475,6 +521,147 @@ export function SchedulePage() {
   const bookingLink =
     'inline-flex h-10 items-center gap-2 border border-line-strong bg-surface px-3.5 text-sm font-bold text-ink transition-colors hover:border-main-line hover:bg-main-soft';
 
+  // The add buttons, each for those who may use it: a row on wider screens, one 「追加」 menu on
+  // phones (12/9), or the button itself there when only one applies.
+  const addCandidates: (AddAction | false)[] = [
+    canWritePlans && {
+      key: 'plan',
+      label: '予定を追加',
+      icon: <Plus className="size-4" aria-hidden="true" />,
+      run: () => setPlanDialog({ defaults: { ownerId: chosen[0] ?? user.id, date } }),
+    },
+    canSalesBook && {
+      key: 'sales',
+      label: '自分で取ったアポを登録',
+      icon: <UserPlus className="size-4" aria-hidden="true" />,
+      to: `${paths.book}?source=SALES_BOOKED&repId=${user.id}&date=${date}`,
+    },
+    canTelemaBook && {
+      key: 'telema',
+      label: '既存リストのアポを登録',
+      icon: <FileUp className="size-4" aria-hidden="true" />,
+      to: existingListBookingHref(date, chosen[0]),
+    },
+    canTimeOff && {
+      key: 'timeoff',
+      label: '休みを入力',
+      icon: <CalendarOff className="size-4" aria-hidden="true" />,
+      run: () => setTimeOffDialog({ userId: chosen[0] ?? user.id, date }),
+    },
+  ];
+  const addActions = addCandidates.filter((action): action is AddAction => action !== false);
+  const [onlyAction] = addActions;
+
+  // The side panel's contents: beside the calendar on wide screens, in the カレンダー sheet on
+  // phones and tablets (12/9). `picked` closes the sheet after a day or an entry is chosen.
+  const railContent = (picked?: () => void) => (
+    <>
+      <div className="border border-line bg-surface p-3">
+        <MiniMonth
+          date={date}
+          range={{
+            from: view === 'month' ? monthRange(date).from : from,
+            to: view === 'month' ? monthRange(date).to : to,
+          }}
+          holidays={holidays}
+          load={load}
+          onPick={(day) => {
+            update({ date: day });
+            picked?.();
+          }}
+        />
+      </div>
+
+      {upNext.length > 0 && (
+        <section className="border border-line bg-surface">
+          <h2 className="border-b border-line px-3 py-2 text-xs font-bold text-ink-sub">
+            このあと（自分）
+          </h2>
+          <ul>
+            {upNext.map((event) => {
+              const start = jstMinutesOfDay(new Date(event.startsAt));
+              const inProgress = start <= nowMinutes;
+              return (
+                <li key={event.key}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelected(event);
+                      picked?.();
+                    }}
+                    className="flex w-full cursor-pointer gap-2 px-3 py-2 text-left hover:bg-hover"
+                  >
+                    <span className={cn('w-[3px] shrink-0', EVENT_STYLE[event.kind].bar)} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-bold">{event.title}</span>
+                      <span className="text-[11px] text-ink-sub tabular-nums">
+                        {formatTime(event.startsAt)}–{formatTime(event.endsAt)}
+                        <span
+                          className={cn('ml-1.5 font-bold', inProgress ? 'text-now' : 'text-calls')}
+                        >
+                          {inProgress ? '進行中' : `あと${hoursLabel(start - nowMinutes)}`}
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      <section>
+        <h2 className="mb-1.5 px-1 text-xs font-bold text-ink-sub">表示する種類</h2>
+        <ul className="flex flex-col">
+          {KINDS.map((kind) => {
+            const on = !hidden.includes(kind);
+            const count = counts(kind);
+            return (
+              <li key={kind}>
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setHidden(on ? [...hidden, kind] : hidden.filter((k) => k !== kind))
+                  }
+                  className={cn(
+                    'flex min-h-8 w-full cursor-pointer items-center gap-2 px-1 text-left text-sm hover:bg-column',
+                    !on && 'text-ink-disabled line-through',
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn('size-3 shrink-0', EVENT_STYLE[kind].dot, !on && 'opacity-30')}
+                  />
+                  <span className="flex-1">{EVENT_STYLE[kind].label}</span>
+                  {count > 0 && (
+                    <span className="text-[11px] text-ink-sub tabular-nums">{count}</span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-2 flex items-center gap-2 px-1 text-[11px] text-ink-sub">
+          <span className="inline-block size-3 bg-off ring-1 ring-line" aria-hidden="true" />
+          土日祝・会社の休日
+        </p>
+        <p className="mt-1 flex items-center gap-2 px-1 text-[11px] text-ink-sub">
+          <span className="inline-block size-3 bg-dayoff ring-1 ring-line" aria-hidden="true" />
+          休み（終日）
+        </p>
+        <p className="mt-1 flex items-center gap-2 px-1 text-[11px] text-ink-sub">
+          <span
+            aria-hidden="true"
+            className="inline-block size-3 ring-1 ring-line [background-image:repeating-linear-gradient(135deg,rgb(46_111_102/0.3)_0_2px,transparent_2px_5px)]"
+          />
+          移動時間（アポの前後{schedule.data?.travelBufferMinutes ?? 0}分）
+        </p>
+      </section>
+    </>
+  );
+
   return (
     // 今日の架電リスト is no longer shown here (11/18): opening a company from the call list
     // opens its rep's schedule beside it, so a second list on 予定 only confused.
@@ -500,7 +687,63 @@ export function SchedulePage() {
                 }}
               />
             )}
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            {/* Phones (12/9): the same actions in one menu. */}
+            {addActions.length > 1 && (
+              <MenuButton
+                primary
+                label="追加"
+                icon={<Plus className="size-4" aria-hidden="true" />}
+                className="ml-auto md:hidden"
+              >
+                {(close) =>
+                  addActions.map((action) =>
+                    action.to ? (
+                      <Link
+                        key={action.key}
+                        to={action.to}
+                        onClick={close}
+                        className={menuItemClass}
+                      >
+                        {action.icon}
+                        {action.label}
+                      </Link>
+                    ) : (
+                      <button
+                        key={action.key}
+                        type="button"
+                        onClick={() => {
+                          close();
+                          action.run?.();
+                        }}
+                        className={menuItemClass}
+                      >
+                        {action.icon}
+                        {action.label}
+                      </button>
+                    ),
+                  )
+                }
+              </MenuButton>
+            )}
+            {addActions.length === 1 && onlyAction && (
+              <div className="ml-auto md:hidden">
+                {onlyAction.to ? (
+                  <Link to={onlyAction.to} className={bookingLink}>
+                    {onlyAction.icon}
+                    {onlyAction.label}
+                  </Link>
+                ) : (
+                  <Button
+                    variant={onlyAction.key === 'plan' ? 'primary' : 'secondary'}
+                    icon={onlyAction.icon}
+                    onClick={onlyAction.run}
+                  >
+                    {onlyAction.label}
+                  </Button>
+                )}
+              </div>
+            )}
+            <div className="ml-auto flex flex-wrap items-center gap-2 max-md:hidden">
               {canTimeOff && (
                 <Button
                   variant="secondary"
@@ -578,11 +821,23 @@ export function SchedulePage() {
               aria-label="表示"
               value={requested}
               onChange={(value) => update({ view: value })}
-              options={VIEWS}
+              options={phone ? PHONE_VIEWS : VIEWS}
             />
+            {/* Phones and tablets (12/9): the side panel, which only fits beside the calendar
+                from 1024 px, opens as a sheet. An icon alone on phones, to keep one row. */}
+            <button
+              type="button"
+              onClick={() => setCalendarSheet(true)}
+              title="カレンダー"
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-line-strong bg-surface px-3 text-sm font-bold text-ink-sub hover:text-ink max-md:w-10 max-md:px-0 lg:hidden"
+            >
+              <CalendarDays aria-hidden="true" className="size-4" />
+              <span className="max-md:sr-only">カレンダー</span>
+            </button>
             {fullScreen.supported && (
               <Button
                 variant="secondary"
+                className="max-md:hidden"
                 icon={
                   fullScreen.on ? (
                     <Minimize2 className="size-4" aria-hidden="true" />
@@ -597,6 +852,7 @@ export function SchedulePage() {
             )}
             <Button
               variant="secondary"
+              className="max-md:hidden"
               icon={<Printer className="size-4" aria-hidden="true" />}
               onClick={() => window.open(printHref, '_blank')}
             >
@@ -636,19 +892,124 @@ export function SchedulePage() {
                 </kbd>
               )}
             </div>
-            <div className="ml-auto flex items-center gap-2">
+            {/* Phones (12/9): the display settings, 全画面 and 印刷 in one 「表示」 menu, each
+                shown where it is shown on wider screens. */}
+            <MenuButton
+              label="表示"
+              icon={<SlidersHorizontal className="size-4" aria-hidden="true" />}
+              width={264}
+              className="md:hidden"
+            >
+              {(close) => (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={showFree}
+                    onClick={() => setShowFree(!showFree)}
+                    className={menuItemClass}
+                  >
+                    <Sparkles aria-hidden="true" className="size-4 text-ink-sub" />
+                    <span className="flex-1">空き時間</span>
+                    {showFree && <Check aria-hidden="true" className="size-4 text-main" />}
+                  </button>
+                  {!telemaHours && (view === 'day' || (view === 'week' && people.length === 1)) && (
+                    <button
+                      type="button"
+                      aria-pressed={workHours}
+                      onClick={() => setWorkHours(!workHours)}
+                      className={menuItemClass}
+                    >
+                      <Clock aria-hidden="true" className="size-4 text-ink-sub" />
+                      <span className="flex-1">9〜18時</span>
+                      {workHours && <Check aria-hidden="true" className="size-4 text-main" />}
+                    </button>
+                  )}
+                  {(view === 'week' || view === 'day') && people.length > 1 && (
+                    <div className="border-t border-line pt-1">
+                      <p className="px-4 pt-1 text-[11px] font-bold text-ink-sub">並び順</p>
+                      {SORT_OPTIONS.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={sort === option.value}
+                          onClick={() => setSort(option.value)}
+                          className={menuItemClass}
+                        >
+                          <span className="flex-1">{option.label}</span>
+                          {sort === option.value && (
+                            <Check aria-hidden="true" className="size-4 text-main" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {(view === 'day' || (view === 'week' && people.length === 1)) && (
+                    <div className="flex items-center gap-2 border-t border-line px-4 py-1.5 text-sm">
+                      <span className="flex-1">時間の幅</span>
+                      <div className="flex items-center border border-line-strong bg-surface">
+                        <button
+                          type="button"
+                          aria-label="時間の幅を狭める"
+                          onClick={() => zoomBy(-1)}
+                          disabled={zoom <= (ZOOMS[0] ?? 0)}
+                          className="flex size-10 cursor-pointer items-center justify-center text-ink-sub hover:text-ink disabled:opacity-30"
+                        >
+                          <Minus aria-hidden="true" className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="時間の幅を広げる"
+                          onClick={() => zoomBy(1)}
+                          disabled={zoom >= (ZOOMS[ZOOMS.length - 1] ?? 9)}
+                          className="flex size-10 cursor-pointer items-center justify-center border-l border-line text-ink-sub hover:text-ink disabled:opacity-30"
+                        >
+                          <Plus aria-hidden="true" className="size-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-1 border-t border-line pt-1">
+                    {fullScreen.supported && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          close();
+                          fullScreen.toggle();
+                        }}
+                        className={menuItemClass}
+                      >
+                        {fullScreen.on ? (
+                          <Minimize2 aria-hidden="true" className="size-4 text-ink-sub" />
+                        ) : (
+                          <Maximize2 aria-hidden="true" className="size-4 text-ink-sub" />
+                        )}
+                        {fullScreen.on ? '全画面を終了' : '全画面'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        close();
+                        window.open(printHref, '_blank');
+                      }}
+                      className={menuItemClass}
+                    >
+                      <Printer aria-hidden="true" className="size-4 text-ink-sub" />
+                      週間予定を印刷
+                    </button>
+                  </div>
+                </>
+              )}
+            </MenuButton>
+            <div className="ml-auto flex items-center gap-2 max-md:hidden">
               {(view === 'week' || view === 'day') && people.length > 1 && (
                 <Select
                   aria-label="並び順"
                   size="sm"
                   className="w-36"
                   value={sort}
-                  options={[
-                    { value: 'name', label: '並び：名前順' },
-                    { value: 'free', label: '並び：空きが多い順' },
-                    { value: 'busy', label: '並び：アポが多い順' },
-                  ]}
-                  onChange={(e) => setSort(e.target.value as 'name' | 'free' | 'busy')}
+                  options={SORT_OPTIONS}
+                  onChange={(e) => setSort(e.target.value as Sort)}
                 />
               )}
               <button
@@ -779,113 +1140,7 @@ export function SchedulePage() {
             className={cn('hidden flex-col gap-5 overflow-y-auto', railOpen && 'lg:flex')}
             aria-label="カレンダーの絞り込み"
           >
-            <div className="border border-line bg-surface p-3">
-              <MiniMonth
-                date={date}
-                range={{
-                  from: view === 'month' ? monthRange(date).from : from,
-                  to: view === 'month' ? monthRange(date).to : to,
-                }}
-                holidays={holidays}
-                load={load}
-                onPick={(day) => update({ date: day })}
-              />
-            </div>
-
-            {upNext.length > 0 && (
-              <section className="border border-line bg-surface">
-                <h2 className="border-b border-line px-3 py-2 text-xs font-bold text-ink-sub">
-                  このあと（自分）
-                </h2>
-                <ul>
-                  {upNext.map((event) => {
-                    const start = jstMinutesOfDay(new Date(event.startsAt));
-                    const inProgress = start <= nowMinutes;
-                    return (
-                      <li key={event.key}>
-                        <button
-                          type="button"
-                          onClick={() => setSelected(event)}
-                          className="flex w-full cursor-pointer gap-2 px-3 py-2 text-left hover:bg-hover"
-                        >
-                          <span className={cn('w-[3px] shrink-0', EVENT_STYLE[event.kind].bar)} />
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-bold">{event.title}</span>
-                            <span className="text-[11px] text-ink-sub tabular-nums">
-                              {formatTime(event.startsAt)}–{formatTime(event.endsAt)}
-                              <span
-                                className={cn(
-                                  'ml-1.5 font-bold',
-                                  inProgress ? 'text-now' : 'text-calls',
-                                )}
-                              >
-                                {inProgress ? '進行中' : `あと${hoursLabel(start - nowMinutes)}`}
-                              </span>
-                            </span>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
-            <section>
-              <h2 className="mb-1.5 px-1 text-xs font-bold text-ink-sub">表示する種類</h2>
-              <ul className="flex flex-col">
-                {KINDS.map((kind) => {
-                  const on = !hidden.includes(kind);
-                  const count = counts(kind);
-                  return (
-                    <li key={kind}>
-                      <button
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() =>
-                          setHidden(on ? [...hidden, kind] : hidden.filter((k) => k !== kind))
-                        }
-                        className={cn(
-                          'flex min-h-8 w-full cursor-pointer items-center gap-2 px-1 text-left text-sm hover:bg-column',
-                          !on && 'text-ink-disabled line-through',
-                        )}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            'size-3 shrink-0',
-                            EVENT_STYLE[kind].dot,
-                            !on && 'opacity-30',
-                          )}
-                        />
-                        <span className="flex-1">{EVENT_STYLE[kind].label}</span>
-                        {count > 0 && (
-                          <span className="text-[11px] text-ink-sub tabular-nums">{count}</span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="mt-2 flex items-center gap-2 px-1 text-[11px] text-ink-sub">
-                <span className="inline-block size-3 bg-off ring-1 ring-line" aria-hidden="true" />
-                土日祝・会社の休日
-              </p>
-              <p className="mt-1 flex items-center gap-2 px-1 text-[11px] text-ink-sub">
-                <span
-                  className="inline-block size-3 bg-dayoff ring-1 ring-line"
-                  aria-hidden="true"
-                />
-                休み（終日）
-              </p>
-              <p className="mt-1 flex items-center gap-2 px-1 text-[11px] text-ink-sub">
-                <span
-                  aria-hidden="true"
-                  className="inline-block size-3 ring-1 ring-line [background-image:repeating-linear-gradient(135deg,rgb(46_111_102/0.3)_0_2px,transparent_2px_5px)]"
-                />
-                移動時間（アポの前後{schedule.data?.travelBufferMinutes ?? 0}分）
-              </p>
-            </section>
+            {railContent()}
           </aside>
 
           <div ref={viewBox} className="min-w-0">
@@ -933,6 +1188,7 @@ export function SchedulePage() {
                     <DayView
                       date={date}
                       people={visible}
+                      compact={phone}
                       events={events}
                       holidays={data.holidays}
                       onEvent={setSelected}
@@ -1145,6 +1401,15 @@ export function SchedulePage() {
         {timeOffDialog && (
           <TimeOffDialog open defaults={timeOffDialog} onClose={() => setTimeOffDialog(null)} />
         )}
+        {/* Phones and tablets (12/9): the side panel, from the left edge. */}
+        <Dialog
+          open={calendarSheet}
+          onClose={() => setCalendarSheet(false)}
+          title="カレンダー"
+          placement="left"
+        >
+          <div className="flex flex-col gap-5">{railContent(() => setCalendarSheet(false))}</div>
+        </Dialog>
         <Dialog open={help} onClose={() => setHelp(false)} title="キーボードショートカット">
           <dl className="grid grid-cols-[7rem_1fr] gap-y-2 text-sm">
             {SHORTCUTS.map(([key, label]) => (

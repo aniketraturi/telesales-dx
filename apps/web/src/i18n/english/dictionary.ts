@@ -1695,6 +1695,10 @@ export const EXACT: Readonly<Record<string, string>> = {
   サイドを閉じる: 'Close side panel',
   サイドを開く: 'Open side panel',
   カレンダーの絞り込み: 'Calendar filters',
+  // Schedule on phones and tablets (12/9)
+  カレンダー: 'Calendar',
+  時間の幅: 'Time scale',
+  '9〜18時': '9–18h',
   'このあと（自分）': 'Up next (me)',
   進行中: 'In progress',
   メンバー: 'Members',

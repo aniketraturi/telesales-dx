@@ -40,6 +40,8 @@ interface DayViewProps {
   /** Click/drag step and the length one click makes (booking: 30 and 30). */
   step?: number;
   clickMinutes?: number;
+  /** Phones (12/9): narrower columns and a shorter heading, so two people fit side by side. */
+  compact?: boolean;
 }
 
 /** One day, one column per person: who is free when, side by side (spec §6). */
@@ -67,6 +69,7 @@ export function DayView({
   dayEnd,
   fit,
   officeSpan,
+  compact = false,
 }: DayViewProps) {
   const holiday = holidays.find((day) => day.date === date);
   const off = isWeekend(date) || Boolean(holiday);
@@ -89,7 +92,7 @@ export function DayView({
         step={step}
         clickMinutes={clickMinutes}
         // 全員 is shown as columns too (11/12): narrower columns so a page of people fits.
-        minColumnWidth={people.length > 5 ? 136 : undefined}
+        minColumnWidth={compact || people.length > 5 ? 136 : undefined}
         onEvent={onEvent}
         peek={peek}
         showFree={showFree}
@@ -133,11 +136,28 @@ export function DayView({
             dayOff: dayOff && !off,
             events: personEvents,
             header: (
-              <div className="flex items-center gap-2">
-                <Avatar name={person.name} color={personColor(person.id, order)} />
+              <div className={cn('flex items-center', compact ? 'gap-1.5' : 'gap-2')}>
+                <Avatar
+                  name={person.name}
+                  color={personColor(person.id, order)}
+                  size={compact ? 'sm' : 'md'}
+                />
                 <div className="min-w-0">
-                  <p className="truncate text-sm leading-5 font-bold">{person.name}</p>
-                  <p className="truncate text-[11px] leading-4 text-ink-sub">
+                  <p
+                    className={cn(
+                      'truncate font-bold',
+                      compact ? 'text-[13px] leading-4' : 'text-sm leading-5',
+                    )}
+                    title={compact ? person.name : undefined}
+                  >
+                    {person.name}
+                  </p>
+                  <p
+                    className={cn(
+                      'truncate text-ink-sub',
+                      compact ? 'text-[10px] leading-4' : 'text-[11px] leading-4',
+                    )}
+                  >
                     {appointments > 0 && <span>アポ {appointments}件</span>}
                     {appointments > 0 && !closed && <span> · </span>}
                     {dayOff && !off && <span>休み（終日）</span>}
