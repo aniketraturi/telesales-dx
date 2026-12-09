@@ -187,6 +187,8 @@ function mondayOf(date: string) {
  * the address and the nearest station, and no more (144 px an hour; the panel scrolls).
  */
 const PANEL_PX_PER_MIN = 2.4;
+/** A company entry shorter than this is drawn this tall, so those four lines always show (12/9). */
+const PANEL_MIN_COMPANY_MINUTES = 30;
 
 export function SalesPanel() {
   const panel = useSalesPanel();
@@ -444,6 +446,7 @@ function PanelBody({ panel }: { panel: PanelContext }) {
             // keep their height instead of being squeezed into the panel (12/9).
             {...(telemaHours ? { ...WORK_HOURS_GRID, fit: false } : {})}
             pxPerMin={PANEL_PX_PER_MIN}
+            minCompanyMinutes={PANEL_MIN_COMPANY_MINUTES}
             maxHeight={calendarHeight}
             minColumnWidth={mode === 'float' ? 90 : 110}
             onEvent={setSelected}

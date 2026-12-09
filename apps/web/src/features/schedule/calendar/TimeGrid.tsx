@@ -83,6 +83,12 @@ interface TimeGridProps {
    */
   officeSpan?: boolean;
   /**
+   * Calls panel (12/9): an entry with a company (an アポ, also tentative or joined) is drawn at
+   * least this many minutes tall, so its company, time, address and station always show. A
+   * dashed line marks its real end.
+   */
+  minCompanyMinutes?: number;
+  /**
    * One person's week (12/9): a left column as in the team week, with `corner` level with the
    * day headers (who is shown) and `person` beside the hours (avatar, name, アポ · 空き).
    */
@@ -132,6 +138,7 @@ export function TimeGrid({
   onAllDayDetail,
   fit = false,
   officeSpan = false,
+  minCompanyMinutes,
   lead,
 }: TimeGridProps) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -466,9 +473,13 @@ export function TimeGrid({
             </div>
 
             {columns.map((column, columnIndex) => {
-              const placed = placeEvents(column.events, column.date).filter(
-                (item) => item.end > dayStart && item.start < dayEnd,
-              );
+              const placed = placeEvents(
+                column.events,
+                column.date,
+                minCompanyMinutes
+                  ? (event) => (event.plan?.appointment ? minCompanyMinutes : 0)
+                  : undefined,
+              ).filter((item) => item.end > dayStart && item.start < dayEnd);
               const closed = column.off || column.dayOff === true;
               const free = showFree && !closed ? freeRanges(column.events, column.date) : [];
               const ghost =
@@ -625,9 +636,9 @@ export function TimeGrid({
                       </div>
                     )}
 
-                  {placed.map(({ event, start, end, lane, lanes }) => {
+                  {placed.map(({ event, start, end, drawnEnd, lane, lanes }) => {
                     const top = y(start);
-                    const h = Math.max(18, y(end) - top - 2);
+                    const h = Math.max(18, y(drawnEnd) - top - 2);
                     const tight = h < 34;
                     const style = EVENT_STYLE[event.kind];
                     const appointment = event.plan?.appointment;
@@ -709,6 +720,14 @@ export function TimeGrid({
                                 />
                               )}
                             </>
+                          )}
+                          {/* Drawn taller than it lasts (12/9): where it really ends. */}
+                          {drawnEnd > end && (
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-x-0 border-t border-dashed border-current opacity-40"
+                              style={{ top: y(end) - top - 1 }}
+                            />
                           )}
                         </button>
                         {/* 参加 (11/17, as in Teams): online appointments open their meeting here. */}
