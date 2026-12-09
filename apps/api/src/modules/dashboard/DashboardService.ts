@@ -34,6 +34,7 @@ export class DashboardService {
       unconfirmed,
       missingResults,
       openChangeRequests,
+      openFollowUps,
       dayBeforePending,
       newCallLists,
       duplicates,
@@ -63,6 +64,14 @@ export class DashboardService {
       this.prisma.changeRequest.count({ where: { status: 'REQUESTED' } }),
       this.prisma.appointment.count({
         where: {
+          OR: [
+            { followUpState: 'PENDING', status: AppointmentStatus.Scheduled },
+            { followUpState: 'ON_HOLD', status: AppointmentStatus.OnHold },
+          ],
+        },
+      }),
+      this.prisma.appointment.count({
+        where: {
           status: AppointmentStatus.Scheduled,
           source: { not: AppointmentSource.SalesBooked },
           dayBeforeResult: null,
@@ -86,6 +95,7 @@ export class DashboardService {
       unconfirmedAppointments: unconfirmed,
       missingResults,
       openChangeRequests,
+      openFollowUps,
       dayBeforePending,
       dayBeforeDate: window.first,
       newCallLists,

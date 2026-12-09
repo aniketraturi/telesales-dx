@@ -6,6 +6,7 @@ import type {
   ChangeRequestStatus,
   DayBeforeResult,
   EmailStatus,
+  FollowUpState,
   MeetingFormat,
   SourceFileType,
 } from '../enums.js';
@@ -111,6 +112,23 @@ export const rescheduleRequestSchema = z.object({
 });
 export type RescheduleRequest = z.infer<typeof rescheduleRequestSchema>;
 
+/**
+ * 変更の対応 (12/9), when the change is not made on the spot:
+ * PENDING  — モ変予定 / 先変予定: the date stays on the calendar with a mark.
+ * ON_HOLD  — 調整待ち: the date is given up (off the calendar, the slot is free).
+ * KEPT     — it stays on the original date after all (from PENDING only).
+ * Moving it to a new date is the reschedule, which makes it 済み.
+ */
+export const followUpRequestSchema = z.object({
+  expectedVersion: z.number().int().min(1),
+  state: z.enum(['PENDING', 'ON_HOLD', 'KEPT']),
+  /** Needed to start one; kept from before when left out. */
+  reason: z.enum(['OUR_SIDE', 'CUSTOMER_SIDE']).nullish(),
+  note: optionalText(1000),
+});
+export type FollowUpRequest = z.input<typeof followUpRequestSchema>;
+export type FollowUpCommand = z.output<typeof followUpRequestSchema>;
+
 export const cancelAppointmentRequestSchema = z.object({
   expectedVersion: z.number().int().min(1),
   note: optionalText(500),
@@ -164,7 +182,7 @@ export const appointmentListQuerySchema = z.object({
   salesRepId: z.uuid().optional(),
   bookedById: z.uuid().optional(),
   companyId: z.uuid().optional(),
-  status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED']).optional(),
+  status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED', 'ON_HOLD']).optional(),
   listName: z.string().trim().max(200).optional(),
   q: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -209,6 +227,40 @@ export interface AppointmentListItem {
   hasMeetingUrl: boolean;
   hasResult: boolean;
   openChangeRequest: ChangeRequestStatus | null;
+  /** 変更の対応 (12/9): モ変予定 / 先変調整待ち / モ変済み …; null when there was none. */
+  followUp: FollowUpDto | null;
+}
+
+export interface FollowUpDto {
+  state: FollowUpState;
+  reason: ChangeReason | null;
+  /** When the current state was set. */
+  since: string | null;
+  by: UserRef | null;
+  note: string | null;
+}
+
+/** 「モ変予定」「先変調整待ち」「モ変済み」「元の日程で確定（先変）」 */
+export function followUpLabel(followUp: Pick<FollowUpDto, 'state' | 'reason'>): string {
+  const reason =
+    followUp.reason === 'OUR_SIDE' ? 'モ変' : followUp.reason === 'CUSTOMER_SIDE' ? '先変' : '変更';
+  switch (followUp.state) {
+    case 'PENDING':
+      return `${reason}予定`;
+    case 'ON_HOLD':
+      return `${reason}調整待ち`;
+    case 'DONE':
+      return `${reason}済み`;
+    case 'KEPT':
+      return `元の日程で確定（${reason}）`;
+  }
+}
+
+/** 変更の対応 list: what is still open (予定 and 調整待ち). */
+export interface FollowUpListItem extends AppointmentListItem {
+  followUp: FollowUpDto;
+  /** Whole days since the current state was set. */
+  days: number;
 }
 
 /** Day-before checks of one check date, with who was allocated each (after confirmation). */
@@ -305,6 +357,8 @@ export interface AppointmentAbilities {
   addResult: boolean;
   requestChange: boolean;
   reschedule: boolean;
+  /** 変更の対応: mark モ変・先変 予定 / 調整待ち / 元の日程で確定 (12/9). */
+  followUp: boolean;
   cancel: boolean;
   rebook: boolean;
   editDetails: boolean;

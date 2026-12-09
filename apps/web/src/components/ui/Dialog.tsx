@@ -15,6 +15,11 @@ interface DialogProps {
    * backdrop): for forms filled in while looking at the schedule (request 11/11).
    */
   movable?: boolean;
+  /**
+   * `left`: a panel along the left edge, full height, closed by ✕, Esc or a tap beside it
+   * (the schedule's side panel on phones and tablets, 12/9). Default: in the middle.
+   */
+  placement?: 'center' | 'left';
 }
 
 /** How much of a moved dialog must stay on screen, in px. */
@@ -29,7 +34,9 @@ export function Dialog({
   footer,
   size = 'md',
   movable = false,
+  placement = 'center',
 }: DialogProps) {
+  const left = placement === 'left';
   const ref = useRef<HTMLDialogElement>(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const drag = useRef<{
@@ -147,11 +154,15 @@ export function Dialog({
         if (picking()) return;
         onClose();
       }}
+      // The left panel: a tap on the dimmed page beside it (the backdrop) closes it.
+      onClick={left ? (event) => event.target === event.currentTarget && onClose() : undefined}
       aria-labelledby="dialog-title"
       className={cn(
-        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-(--radius-card) border border-line bg-surface p-0 text-ink shadow-(--shadow-raised)',
-        movable ? 'backdrop:bg-ink/10' : 'backdrop:bg-ink/40',
-        size === 'xl' ? 'max-w-6xl' : size === 'lg' ? 'max-w-3xl' : 'max-w-lg',
+        left
+          ? 'm-0 h-dvh max-h-dvh w-[min(20rem,calc(100%-3rem))] max-w-none border-r border-line bg-surface p-0 text-ink shadow-(--shadow-raised) backdrop:bg-ink/40'
+          : 'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-(--radius-card) border border-line bg-surface p-0 text-ink shadow-(--shadow-raised)',
+        !left && (movable ? 'backdrop:bg-ink/10' : 'backdrop:bg-ink/40'),
+        !left && (size === 'xl' ? 'max-w-6xl' : size === 'lg' ? 'max-w-3xl' : 'max-w-lg'),
       )}
       style={
         movable && (offset.x || offset.y)
@@ -160,7 +171,7 @@ export function Dialog({
       }
     >
       {open && (
-        <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+        <div className={cn('flex flex-col', left ? 'h-full' : 'max-h-[calc(100dvh-2rem)]')}>
           <header
             className={cn(
               'flex items-center gap-3 border-b border-line px-5 py-3.5',

@@ -19,9 +19,27 @@ export const AppointmentStatus = {
   Scheduled: 'SCHEDULED',
   Completed: 'COMPLETED',
   Cancelled: 'CANCELLED',
+  /** 調整待ち (12/9): the date was given up; off the calendar and not counted. */
+  OnHold: 'ON_HOLD',
 } as const;
 export type AppointmentStatus = (typeof AppointmentStatus)[keyof typeof AppointmentStatus];
 export const APPOINTMENT_STATUSES = valuesOf(AppointmentStatus);
+
+/**
+ * 変更の対応 (12/9): where a モ変 / 先変 stands.
+ * PENDING 予定 (the date stays), ON_HOLD 調整待ち (the date is given up),
+ * DONE 済み (moved), KEPT 元の日程で確定.
+ */
+export const FollowUpState = {
+  Pending: 'PENDING',
+  OnHold: 'ON_HOLD',
+  Done: 'DONE',
+  Kept: 'KEPT',
+} as const;
+export type FollowUpState = (typeof FollowUpState)[keyof typeof FollowUpState];
+
+/** Days after 調整待ち began on which all telemarketers are reminded (N22). */
+export const ON_HOLD_REMINDER_DAYS: readonly number[] = [3, 5, 10];
 
 export const AppointmentSource = {
   /** Booked from ① (new lists) */
@@ -187,6 +205,9 @@ export const NoticeCode = {
   Commented: 'N18',
   DailyAppointmentList: 'N19',
   Feedback: 'N20',
+  FollowUpChanged: 'N21',
+  OnHoldReminder: 'N22',
+  FollowUpToRep: 'N23',
 } as const;
 export type NoticeCode = (typeof NoticeCode)[keyof typeof NoticeCode];
 

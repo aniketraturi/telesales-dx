@@ -3,6 +3,7 @@ import type {
   AppointmentListItem,
   ChangeRequestDto,
   ChangeRequestStatus,
+  FollowUpDto,
 } from '@telesales/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { dateOnly, iso, userRef, userRefSelect } from '../../http/mappers.js';
@@ -14,6 +15,7 @@ export const appointmentListInclude = {
   company: { select: { id: true, name: true, clientNo: true } },
   salesRep: userRefSelect,
   bookedBy: userRefSelect,
+  followUpBy: userRefSelect,
   changeRequests: {
     where: { status: { in: OPEN_REQUEST } },
     select: { status: true },
@@ -45,6 +47,7 @@ export const appointmentDetailInclude = {
   bookedBy: userRefSelect,
   dayBeforeCheckedBy: userRefSelect,
   cancelledBy: userRefSelect,
+  followUpBy: userRefSelect,
   sourceFiles: { orderBy: { createdAt: 'asc' }, include: { file: true } },
   rebookings: { select: { id: true } },
   plan: {
@@ -105,6 +108,21 @@ export function toListItem(row: AppointmentListRow | AppointmentDetailRow): Appo
     hasMeetingUrl: Boolean(row.meetingUrl),
     hasResult: row._count.meetingResults > 0,
     openChangeRequest: open?.status ?? null,
+    followUp: followUpOf(row),
+  };
+}
+
+/** 変更の対応 (12/9) as the screens show it; null when the appointment never had one. */
+export function followUpOf(row: AppointmentListRow | AppointmentDetailRow): FollowUpDto | null {
+  if (!row.followUpState) {
+    return null;
+  }
+  return {
+    state: row.followUpState,
+    reason: row.followUpReason,
+    since: iso(row.followUpSince),
+    by: userRef(row.followUpBy),
+    note: row.followUpNote,
   };
 }
 

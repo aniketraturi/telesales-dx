@@ -80,6 +80,7 @@ const ACTIONS: Record<string, string> = {
   'appointment.created': 'アポ登録',
   'appointment.updated': 'アポの変更',
   'appointment.rescheduled': '日時の変更',
+  'appointment.follow_up': '変更の対応（モ変・先変）',
   'appointment.cancelled': 'アポの取り消し',
   'appointment.confirmed': '営業の確認',
   'appointment.day_before.checked': '前日確認',

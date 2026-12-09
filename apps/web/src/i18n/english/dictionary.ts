@@ -458,6 +458,8 @@ export const EXACT: Readonly<Record<string, string>> = {
   登録する: 'Register',
   検索: 'Search',
   絞り込み: 'Filter',
+  すべてのアポ: 'All appointments',
+  結果を見る: 'Show results',
   選ぶ: 'Choose',
   選択: 'Select',
   選択してください: 'Please select',
@@ -1162,6 +1164,9 @@ export const EXACT: Readonly<Record<string, string>> = {
   コメント: 'Comment',
   日時を変更: 'Change date/time',
   '日時・担当を変更': 'Change date/time / rep',
+  'モ変・先変の対応': 'Reschedule (ours / theirs)',
+  新しい日程を入れる: 'Set the new date',
+  'モ変・先変': 'Reschedules',
   '日時・担当営業': 'Date/time & rep',
   '日時・担当営業の変更': 'Change date/time & rep',
   '。同じアポのまま日時を移します（新しいアポは作りません）。':
@@ -1694,6 +1699,10 @@ export const EXACT: Readonly<Record<string, string>> = {
   サイドを閉じる: 'Close side panel',
   サイドを開く: 'Open side panel',
   カレンダーの絞り込み: 'Calendar filters',
+  // Schedule on phones and tablets (12/9)
+  カレンダー: 'Calendar',
+  時間の幅: 'Time scale',
+  '9〜18時': '9–18h',
   'このあと（自分）': 'Up next (me)',
   進行中: 'In progress',
   メンバー: 'Members',
@@ -2366,4 +2375,7 @@ export const PATTERNS: readonly (readonly [string, string])[] = [
   ['何度も入ってきた企業（{0}社）', 'Companies that keep coming ({0})'],
   ['{0}／{1}人・押すと外れます', '{0} / {1} · click to remove'],
   ['{0}で並べ替え', 'Sort by {0}'],
+  // アポ一覧 on phones: what the list is filtered by (12/9)
+  ['担当営業：{0}', 'Rep: {0}'],
+  ['アポ取得者：{0}', 'Booked by: {0}'],
 ];

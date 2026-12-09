@@ -1,5 +1,5 @@
 import { OptionCategory, Permission } from '@telesales/shared';
-import { CalendarClock, Pencil, Video } from 'lucide-react';
+import { CalendarSync, Pencil, Video } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { paths } from '@/app/paths';
@@ -10,7 +10,8 @@ import { DescriptionList } from '@/components/ui/DescriptionList';
 import { Dialog } from '@/components/ui/Dialog';
 import { useCurrentUser } from '@/features/auth/hooks/useSession';
 import { useAppointment } from '@/features/appointments/api';
-import { EditDetailsDialog, RescheduleDialog } from '@/features/appointments/AppointmentDialogs';
+import { FollowUpBadge } from '@/features/appointments/AppointmentBadges';
+import { ChangeFlow, EditDetailsDialog } from '@/features/appointments/AppointmentDialogs';
 import { useOptionList } from '@/features/reference/useReference';
 import { errorMessageOf } from '@/lib/api/errorMessage';
 import { formatRange } from '@/lib/format';
@@ -38,7 +39,7 @@ export function EventDetailDialog({ event, onClose, onEdit }: EventDetailDialogP
   const telema = useTelemaHours();
   const appointmentId = telema ? (event?.plan?.appointment?.id ?? '') : '';
   const appointment = useAppointment(appointmentId);
-  const [appointmentDialog, setAppointmentDialog] = useState<'reschedule' | 'edit' | null>(null);
+  const [appointmentDialog, setAppointmentDialog] = useState<'change' | 'edit' | null>(null);
   if (!event) return null;
   const abilities = appointment.data?.abilities;
   if (appointmentDialog && appointment.data) {
@@ -46,8 +47,8 @@ export function EventDetailDialog({ event, onClose, onEdit }: EventDetailDialogP
       setAppointmentDialog(null);
       onClose();
     };
-    return appointmentDialog === 'reschedule' ? (
-      <RescheduleDialog appointment={appointment.data} onClose={done} />
+    return appointmentDialog === 'change' ? (
+      <ChangeFlow appointment={appointment.data} onClose={done} />
     ) : (
       <EditDetailsDialog appointment={appointment.data} onClose={done} />
     );
@@ -84,13 +85,14 @@ export function EventDetailDialog({ event, onClose, onEdit }: EventDetailDialogP
               参加
             </a>
           )}
-          {abilities?.reschedule && (
+          {/* 12/9: one way to change date or rep, the same as on the appointment page. */}
+          {abilities?.followUp && (
             <Button
               variant="secondary"
-              icon={<CalendarClock className="size-4" aria-hidden="true" />}
-              onClick={() => setAppointmentDialog('reschedule')}
+              icon={<CalendarSync className="size-4" aria-hidden="true" />}
+              onClick={() => setAppointmentDialog('change')}
             >
-              日時・担当を変更
+              モ変・先変の対応
             </Button>
           )}
           {abilities?.editDetails && (
@@ -183,7 +185,21 @@ export function EventDetailDialog({ event, onClose, onEdit }: EventDetailDialogP
                   ]
                 : []),
               ...(plan.title !== plan.companyName
-                ? [{ label: '件名', value: plan.title, wide: true }]
+                ? [
+                    {
+                      label: '件名',
+                      // 変更の対応 next to the name (12/9), as on the calendar.
+                      value: plan.appointment?.followUp ? (
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          {plan.title}
+                          <FollowUpBadge followUp={plan.appointment.followUp} />
+                        </span>
+                      ) : (
+                        plan.title
+                      ),
+                      wide: true,
+                    },
+                  ]
                 : []),
               // 住所・最寄駅・部署・訪問先担当者 (11/27).
               ...(plan.appointment

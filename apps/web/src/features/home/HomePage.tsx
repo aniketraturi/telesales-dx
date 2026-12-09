@@ -2,6 +2,7 @@ import { Permission, Role } from '@telesales/shared';
 import {
   type LucideIcon,
   CalendarCheck,
+  CalendarClock,
   CheckCheck,
   ListTodo,
   PhoneOutgoing,
@@ -186,6 +187,13 @@ export function HomePage() {
                 to: paths.changeRequests,
                 icon: MessageSquareWarning,
                 urgent: true,
+              },
+              {
+                key: 'followUps',
+                label: 'モ変・先変の対応待ち',
+                count: data.openFollowUps,
+                to: paths.followUps,
+                icon: CalendarClock,
               },
             ]
           : []),

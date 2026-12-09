@@ -24,6 +24,7 @@ export const AuditAction = {
   AppointmentCreated: 'appointment.created',
   AppointmentUpdated: 'appointment.updated',
   AppointmentRescheduled: 'appointment.rescheduled',
+  AppointmentFollowUp: 'appointment.follow_up',
   AppointmentCancelled: 'appointment.cancelled',
   AppointmentConfirmed: 'appointment.confirmed',
   DayBeforeChecked: 'appointment.day_before.checked',

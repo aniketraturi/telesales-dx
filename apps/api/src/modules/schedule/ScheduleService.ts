@@ -63,6 +63,8 @@ const planInclude = {
       visitAddress: true,
       contactName: true,
       contactDepartment: true,
+      followUpState: true,
+      followUpReason: true,
       company: { select: { name: true, address: true, nearestStation: true, department: true } },
     },
   },
@@ -742,6 +744,9 @@ export class ScheduleService {
             nearestStation: row.appointment.company.nearestStation,
             department: row.appointment.contactDepartment ?? row.appointment.company.department,
             contactName: row.appointment.contactName,
+            followUp: row.appointment.followUpState
+              ? { state: row.appointment.followUpState, reason: row.appointment.followUpReason }
+              : null,
           }
         : null,
       canEdit: this.policy.canEditPlan(actor, row),

@@ -4,6 +4,7 @@ import {
   changeRequestRequestSchema,
   createAppointmentRequestSchema,
   dayBeforeCheckRequestSchema,
+  followUpRequestSchema,
   dateString,
   meetingResultRequestSchema,
   meetingUrlRequestSchema,
@@ -96,6 +97,10 @@ export function createAppointmentsRouter(deps: AppointmentsDeps): Router {
   router.get('/appointments/day-before', view, async (req, res) => {
     res.json(await deps.queries.dayBeforeList(parseQuery(dayBeforeQuery, req).date));
   });
+  // 変更の対応 (12/9): モ変・先変 予定 and 調整待ち still open.
+  router.get('/appointments/follow-ups', view, async (_req, res) => {
+    res.json(await deps.queries.followUps());
+  });
   router.get('/change-requests', view, async (req, res) => {
     res.json(
       await deps.queries.changeRequests(parseQuery(changeRequestQuery, req).open === 'true'),
@@ -146,6 +151,15 @@ export function createAppointmentsRouter(deps: AppointmentsDeps): Router {
         currentUserOf(req),
         idParam(req),
         parseWith(rescheduleRequestSchema, req.body),
+      ),
+    );
+  });
+  router.post('/appointments/:id/follow-up', book, async (req, res) => {
+    res.json(
+      await deps.booking.setFollowUp(
+        currentUserOf(req),
+        idParam(req),
+        parseWith(followUpRequestSchema, req.body),
       ),
     );
   });

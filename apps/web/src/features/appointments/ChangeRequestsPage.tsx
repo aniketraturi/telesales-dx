@@ -14,10 +14,11 @@ import { errorMessageOf } from '@/lib/api/errorMessage';
 import { formatDateTime, formatRange } from '@/lib/format';
 import { useAppointment, useChangeRequestAction, useChangeRequests } from './api';
 import { ChangeRequestBadge } from './AppointmentBadges';
-import { RescheduleDialog } from './AppointmentDialogs';
+import { ChangeFlow } from './AppointmentDialogs';
 import { useViewState } from '@/lib/viewState';
 
-function RescheduleFromRequest({
+/** A request from sales is a モ変; it is handled like any other change (12/9). */
+function ChangeFromRequest({
   request,
   onClose,
 }: {
@@ -27,11 +28,7 @@ function RescheduleFromRequest({
   const appointment = useAppointment(request.appointmentId);
   if (!appointment.data) return null;
   return (
-    <RescheduleDialog
-      appointment={appointment.data}
-      changeRequestId={request.id}
-      onClose={onClose}
-    />
+    <ChangeFlow appointment={appointment.data} changeRequestId={request.id} onClose={onClose} />
   );
 }
 
@@ -105,7 +102,7 @@ export function ChangeRequestsPage() {
                             )}
                             {(mine || request.status === 'REQUESTED') && (
                               <Button variant="secondary" onClick={() => setRescheduling(request)}>
-                                日時を変更
+                                モ変・先変の対応
                               </Button>
                             )}
                             {mine && (
@@ -138,7 +135,7 @@ export function ChangeRequestsPage() {
         }
       </QueryState>
       {rescheduling && (
-        <RescheduleFromRequest request={rescheduling} onClose={() => setRescheduling(null)} />
+        <ChangeFromRequest request={rescheduling} onClose={() => setRescheduling(null)} />
       )}
     </div>
   );
