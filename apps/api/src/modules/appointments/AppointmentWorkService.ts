@@ -12,13 +12,28 @@ import type { z } from 'zod';
 import { AuditAction, type AuditLogger } from '../../domain/audit/AuditLogger.js';
 import type { AccessPolicy, Actor } from '../../domain/access/AccessPolicy.js';
 import type { Clock } from '../../domain/Clock.js';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { ForbiddenError, InvalidStateError, NotFoundError } from '../../http/errors/AppError.js';
-import { toDbDate, userRefSelect } from '../../http/mappers.js';
+import { iso, toDbDate, userRefSelect } from '../../http/mappers.js';
 import type { FileService, UploadedFile } from '../files/FileService.js';
 import type { NotificationService } from '../notifications/NotificationService.js';
 import { toChangeRequestDto } from './appointmentMapping.js';
 import { type AppointmentQueryService, factsOf } from './AppointmentQueryService.js';
+
+/** The date and 変更の対応 before a change, for the appointment's 経過 (12/9). */
+function followUpSnapshot(row: {
+  startsAt: Date;
+  endsAt: Date;
+  followUpState: string | null;
+  followUpReason: string | null;
+}) {
+  return {
+    startsAt: iso(row.startsAt),
+    endsAt: iso(row.endsAt),
+    followUpState: row.followUpState,
+    followUpReason: row.followUpReason,
+  };
+}
 
 type MeetingResultCommand = z.output<typeof meetingResultRequestSchema>;
 
@@ -205,6 +220,19 @@ export class AppointmentWorkService {
           followUpNote: message.slice(0, 1000),
         },
       });
+      await tx.appointmentChange.create({
+        data: {
+          appointmentId: id,
+          changedById: actor.id,
+          reason: 'OUR_SIDE',
+          before: followUpSnapshot(row),
+          after: {
+            followUpState: 'PENDING',
+            followUpReason: 'OUR_SIDE',
+            note: `営業からの変更依頼：${message}`.slice(0, 1000),
+          },
+        },
+      });
       return created;
     });
     await this.audit.record({
@@ -257,9 +285,10 @@ export class AppointmentWorkService {
       throw new InvalidStateError({ reason: 'already_done' });
     }
     // Done without moving the date: the モ変予定 stays on its date (12/9: 元の日程で確定).
-    await this.prisma.appointment.updateMany({
-      where: { id: request.appointmentId, followUpState: 'PENDING', status: 'SCHEDULED' },
-      data: { followUpState: 'KEPT', followUpSince: this.clock.now(), followUpById: actor.id },
+    await this.recordFollowUpChange(actor, request.appointmentId, {
+      where: { followUpState: 'PENDING', status: 'SCHEDULED' },
+      state: 'KEPT',
+      note: '変更依頼に「変更なしで完了」',
     });
     await this.notifications.notifyUsers([request.requestedById], {
       code: NoticeCode.ChangeRequested,
@@ -287,19 +316,10 @@ export class AppointmentWorkService {
     }
     // The モ変予定 the request made is taken back with it (12/9). Once a telemarketer has set
     // 変更の対応 themselves, it is theirs and stays.
-    await this.prisma.appointment.updateMany({
-      where: {
-        id: request.appointmentId,
-        followUpState: 'PENDING',
-        followUpById: request.requestedById,
-      },
-      data: {
-        followUpState: null,
-        followUpReason: null,
-        followUpSince: null,
-        followUpById: null,
-        followUpNote: null,
-      },
+    await this.recordFollowUpChange(actor, request.appointmentId, {
+      where: { followUpState: 'PENDING', followUpById: request.requestedById },
+      state: null,
+      note: '変更依頼を取り下げ',
     });
     return this.changeRequestAudit(actor, requestId, request.status);
   }
@@ -331,6 +351,60 @@ export class AppointmentWorkService {
       after: { dayBeforeResult: command.result },
     });
     return this.queries.detail(actor, id);
+  }
+
+  /**
+   * Changes 変更の対応 when the appointment is still as expected, and writes it to the
+   * appointment's 経過 (12/9: who changed it, when, and what it became).
+   */
+  private async recordFollowUpChange(
+    actor: Actor,
+    appointmentId: string,
+    change: {
+      where: Prisma.AppointmentWhereInput;
+      state: 'KEPT' | null;
+      note: string;
+    },
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const row = await tx.appointment.findFirst({
+        where: { id: appointmentId, ...change.where },
+        select: {
+          startsAt: true,
+          endsAt: true,
+          followUpState: true,
+          followUpReason: true,
+        },
+      });
+      if (!row) return;
+      const now = this.clock.now();
+      await tx.appointment.update({
+        where: { id: appointmentId },
+        data:
+          change.state === null
+            ? {
+                followUpState: null,
+                followUpReason: null,
+                followUpSince: null,
+                followUpById: null,
+                followUpNote: null,
+              }
+            : { followUpState: change.state, followUpSince: now, followUpById: actor.id },
+      });
+      await tx.appointmentChange.create({
+        data: {
+          appointmentId,
+          changedById: actor.id,
+          reason: row.followUpReason,
+          before: followUpSnapshot(row),
+          after: {
+            followUpState: change.state,
+            followUpReason: change.state ? row.followUpReason : null,
+            note: change.note,
+          },
+        },
+      });
+    });
   }
 
   private async changeRequestAudit(

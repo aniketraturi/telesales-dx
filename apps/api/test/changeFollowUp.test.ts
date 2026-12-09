@@ -388,7 +388,19 @@ describe('change requests from sales and 変更の対応', () => {
       changeRequest: {
         create: record('changeRequest', 'create', { ...request, status: 'REQUESTED' }),
       },
-      appointment: { update: record('appointment', 'update', {}) },
+      appointment: {
+        update: record('appointment', 'update', {}),
+        findFirst: async (args: Record<string, unknown>) => {
+          writes.push({ model: 'appointment', op: 'findFirst', args });
+          return {
+            startsAt: row.startsAt,
+            endsAt: row.endsAt,
+            followUpState: 'PENDING',
+            followUpReason: 'OUR_SIDE',
+          };
+        },
+      },
+      appointmentChange: { create: record('appointmentChange', 'create', {}) },
     };
     const prisma = {
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
@@ -411,28 +423,48 @@ describe('change requests from sales and 変更の対応', () => {
     return { service, writes };
   }
 
-  it('a request from sales makes the appointment モ変予定', async () => {
+  const history = (writes: { model: string; args: Record<string, unknown> }[]) =>
+    writes.find((w) => w.model === 'appointmentChange')?.args.data as Record<string, unknown>;
+
+  it('a request from sales makes the appointment モ変予定, and says so in the 経過', async () => {
     const { service, writes } = work();
     await service.requestChange(actor(SALES, Permission.SendChangeRequests), 'appt-1', '来週に');
-    expect(writes.find((w) => w.model === 'appointment')?.args.data).toMatchObject({
+    expect(writes.find((w) => w.op === 'update')?.args.data).toMatchObject({
       followUpState: 'PENDING',
       followUpReason: 'OUR_SIDE',
     });
+    expect(history(writes)).toMatchObject({
+      changedById: SALES,
+      after: { followUpState: 'PENDING', note: '営業からの変更依頼：来週に' },
+    });
   });
 
-  it('「変更なしで完了」 keeps the original date', async () => {
+  it('「変更なしで完了」 keeps the original date and records it', async () => {
     const { service, writes } = work();
     await service.completeChangeRequest(telema, 'req-1');
-    const kept = writes.find((w) => w.model === 'appointment');
-    expect(kept?.args.where).toMatchObject({ followUpState: 'PENDING' });
-    expect(kept?.args.data).toMatchObject({ followUpState: 'KEPT' });
+    expect(writes.find((w) => w.op === 'findFirst')?.args.where).toMatchObject({
+      followUpState: 'PENDING',
+    });
+    expect(writes.find((w) => w.op === 'update')?.args.data).toMatchObject({
+      followUpState: 'KEPT',
+    });
+    expect(history(writes)).toMatchObject({
+      changedById: TELEMA,
+      before: { followUpState: 'PENDING' },
+      after: { followUpState: 'KEPT' },
+    });
   });
 
-  it('withdrawing the request takes back the モ変予定 it made', async () => {
+  it('withdrawing the request takes back the モ変予定 it made, and records it', async () => {
     const { service, writes } = work();
     await service.withdrawChangeRequest(actor(SALES), 'req-1');
-    const cleared = writes.find((w) => w.model === 'appointment');
-    expect(cleared?.args.where).toMatchObject({ followUpById: SALES, followUpState: 'PENDING' });
-    expect(cleared?.args.data).toMatchObject({ followUpState: null });
+    expect(writes.find((w) => w.op === 'findFirst')?.args.where).toMatchObject({
+      followUpById: SALES,
+      followUpState: 'PENDING',
+    });
+    expect(writes.find((w) => w.op === 'update')?.args.data).toMatchObject({
+      followUpState: null,
+    });
+    expect(history(writes)).toMatchObject({ after: { followUpState: null } });
   });
 });

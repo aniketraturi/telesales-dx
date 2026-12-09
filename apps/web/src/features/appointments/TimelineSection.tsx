@@ -1,12 +1,15 @@
 import type { AppointmentDetail } from '@telesales/shared';
 import { Card } from '@/components/ui/Card';
-import { formatDateTime, formatRange } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { ja } from '@/i18n/ja';
+import { changeEntry } from './changeHistory';
 
 interface Entry {
   at: string;
   who: string | null;
   text: string;
+  /** The memo written with it (変更の対応, 取り消し). */
+  note?: string | null;
 }
 
 /** Everything that happened to this appointment, in time order (spec §2-2). */
@@ -29,16 +32,11 @@ export function TimelineSection({ appointment }: { appointment: AppointmentDetai
           },
         ]
       : []),
-    ...appointment.changes.map((change) => {
-      const before = change.before;
-      const after = change.after;
-      const moved = before.startsAt && after.startsAt && before.endsAt && after.endsAt;
-      const text =
-        after.status === 'CANCELLED'
-          ? `取り消し${typeof after.note === 'string' && after.note ? `（${after.note}）` : ''}`
-          : `${change.reason ? `【${ja.changeReason[change.reason]}】` : ''}${moved ? `${formatRange(before.startsAt ?? '', before.endsAt ?? '')} → ${formatRange(after.startsAt ?? '', after.endsAt ?? '')}` : '変更'}${before.salesRep && after.salesRep && before.salesRep.id !== after.salesRep.id ? `／担当営業 ${before.salesRep.name} → ${after.salesRep.name}` : ''}`;
-      return { at: change.createdAt, who: change.changedBy.name, text };
-    }),
+    ...appointment.changes.map((change) => ({
+      at: change.createdAt,
+      who: change.changedBy.name,
+      ...changeEntry(change),
+    })),
     ...appointment.changeRequests.flatMap((request) => [
       {
         at: request.createdAt,
@@ -84,6 +82,9 @@ export function TimelineSection({ appointment }: { appointment: AppointmentDetai
           <li key={`${entry.at}-${index}`} className="relative">
             <span className="absolute top-1.5 -left-[23px] size-3 rounded-full border-2 border-surface bg-main" />
             <p className="text-sm">{entry.text}</p>
+            {entry.note && (
+              <p className="text-sm whitespace-pre-wrap text-ink-sub">メモ：{entry.note}</p>
+            )}
             <p className="text-xs text-ink-sub">
               {formatDateTime(entry.at)}
               {entry.who ? `・${entry.who}` : ''}
