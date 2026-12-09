@@ -15,6 +15,11 @@ export interface PlacedEvent {
   event: CalendarEvent;
   start: number;
   end: number;
+  /**
+   * Where the block is drawn down to: `end`, or lower when the entry has a minimum height
+   * (company entries in the calls panel, 12/9). Lanes follow it, so nothing is covered.
+   */
+  drawnEnd: number;
   /** Side-by-side lanes for overlapping events. */
   lane: number;
   lanes: number;
@@ -24,18 +29,25 @@ export interface PlacedEvent {
  * Lays out one column's timed events like a desk calendar: events that overlap share the
  * width in lanes; a group of overlaps keeps the same lane count so the edges line up.
  */
-export function placeEvents(events: CalendarEvent[], date: string): PlacedEvent[] {
+export function placeEvents(
+  events: CalendarEvent[],
+  date: string,
+  /** Minutes an entry is drawn at least (12/9); its real time is unchanged. */
+  minDrawnMinutes?: (event: CalendarEvent) => number,
+): PlacedEvent[] {
   const items = events
     .filter((event) => !event.allDay)
-    .map((event) => ({
-      event,
-      start: minutesWithin(event.startsAt, date, 'start'),
-      end: Math.max(
-        minutesWithin(event.startsAt, date, 'start') + 15,
-        minutesWithin(event.endsAt, date, 'end'),
-      ),
-    }))
-    .sort((a, b) => a.start - b.start || b.end - a.end);
+    .map((event) => {
+      const start = minutesWithin(event.startsAt, date, 'start');
+      const end = Math.max(start + 15, minutesWithin(event.endsAt, date, 'end'));
+      return {
+        event,
+        start,
+        end,
+        drawnEnd: Math.max(end, start + (minDrawnMinutes?.(event) ?? 0)),
+      };
+    })
+    .sort((a, b) => a.start - b.start || b.drawnEnd - a.drawnEnd);
 
   const placed: PlacedEvent[] = [];
   let group: PlacedEvent[] = [];
@@ -50,11 +62,11 @@ export function placeEvents(events: CalendarEvent[], date: string): PlacedEvent[
     if (item.start >= groupEnd && group.length > 0) flush();
     const laneEnds: number[] = [];
     for (const other of group)
-      laneEnds[other.lane] = Math.max(laneEnds[other.lane] ?? 0, other.end);
+      laneEnds[other.lane] = Math.max(laneEnds[other.lane] ?? 0, other.drawnEnd);
     let lane = 0;
     while ((laneEnds[lane] ?? -1) > item.start) lane += 1;
     group.push({ ...item, lane, lanes: 1 });
-    groupEnd = Math.max(groupEnd, item.end);
+    groupEnd = Math.max(groupEnd, item.drawnEnd);
   }
   if (group.length > 0) flush();
   return placed;
