@@ -47,8 +47,11 @@ import { useFindRep } from '@/features/calls/api';
 import { usePeople } from '@/features/reference/useReference';
 import { useSchedule } from '@/features/schedule/api';
 import { DayTimeline } from '@/features/schedule/calendar/DayTimeline';
+import { useEventPeek } from '@/features/schedule/calendar/EventPeek';
 import { TimeGrid } from '@/features/schedule/calendar/TimeGrid';
-import { buildEvents, eventsOn, isDayOff } from '@/features/schedule/events';
+import { EventDetailDialog } from '@/features/schedule/EventDetailDialog';
+import { type CalendarEvent, buildEvents, eventsOn, isDayOff } from '@/features/schedule/events';
+import { PlanDialog } from '@/features/schedule/PlanDialog';
 import { formatShortDate, todayJst } from '@/lib/format';
 import { isSalesOnly } from '@/components/layout/navItems';
 import { useCompanySearch } from '@/features/calls/api';
@@ -179,6 +182,12 @@ function mondayOf(date: string) {
   return addDays(date, -((dayOfWeek(date) + 6) % 7));
 }
 
+/**
+ * Hour height in the panel (12/9): a 30-minute appointment has room for the company, the time,
+ * the address and the nearest station, and no more (144 px an hour; the panel scrolls).
+ */
+const PANEL_PX_PER_MIN = 2.4;
+
 export function SalesPanel() {
   const panel = useSalesPanel();
   const { pathname } = useLocation();
@@ -194,6 +203,10 @@ function PanelBody({ panel }: { panel: PanelContext }) {
   const find = useFindRep();
   const { repId, setRepId } = panel;
   const [date, setDate] = useState(todayJst);
+  // As in the スケジュール tab (12/9): details on hover, the detail dialog on click.
+  const peek = useEventPeek();
+  const [selected, setSelected] = useState<CalendarEvent | null>(null);
+  const [editing, setEditing] = useState<CalendarEvent | null>(null);
   const { box: panelBox, pos: panelPos, start: startDrag } = useDragPosition();
   // The calendar scrolls inside the room the panel really has (11/17: "100%" had nothing to be a
   // percentage of, so it grew to full height and was cut off at about 16:00 with no scrollbar).
@@ -427,11 +440,14 @@ function PanelBody({ panel }: { panel: PanelContext }) {
         )}
         {repId && rep ? (
           <TimeGrid
-            // Telemarketing sees office hours only (11/30), never the extended day.
-            {...(telemaHours ? WORK_HOURS_GRID : {})}
+            // Telemarketing sees office hours only (11/30), never the extended day; the hours
+            // keep their height instead of being squeezed into the panel (12/9).
+            {...(telemaHours ? { ...WORK_HOURS_GRID, fit: false } : {})}
+            pxPerMin={PANEL_PX_PER_MIN}
             maxHeight={calendarHeight}
             minColumnWidth={mode === 'float' ? 90 : 110}
-            onEvent={() => undefined}
+            onEvent={setSelected}
+            peek={peek.bind}
             columnLabel={(column) => `${column.date}の空き時間を選ぶ`}
             onRange={(column, start, end) => book(column.date, start, end)}
             bufferMinutes={schedule.data?.travelBufferMinutes}
@@ -478,7 +494,8 @@ function PanelBody({ panel }: { panel: PanelContext }) {
             people={people}
             events={events}
             off={isWeekend(date)}
-            onEvent={() => undefined}
+            onEvent={setSelected}
+            peek={peek.bind}
             showFree
             colorOrder={order}
             onRange={(personId, start, end) => {
@@ -498,6 +515,16 @@ function PanelBody({ panel }: { panel: PanelContext }) {
       <p className="shrink-0 border-t border-line px-3 py-1.5 text-[11px] text-ink-sub">
         空いている時間をなぞると、その枠を押さえてアポ登録へ進みます。
       </p>
+      {peek.layer}
+      <EventDetailDialog
+        event={selected}
+        onClose={() => setSelected(null)}
+        onEdit={(event) => {
+          setSelected(null);
+          setEditing(event);
+        }}
+      />
+      {editing && <PlanDialog open plan={editing.plan} onClose={() => setEditing(null)} />}
     </section>
   );
 }
