@@ -1,5 +1,4 @@
 import {
-  type ChangeReason,
   DayBeforeResult,
   followUpLabel,
   jstDate,
@@ -51,11 +50,10 @@ import {
 } from './AppointmentBadges';
 import {
   CancelDialog,
+  ChangeFlow,
   ChangeRequestDialog,
   EditDetailsDialog,
-  FollowUpDialog,
   MeetingUrlForm,
-  RescheduleDialog,
 } from './AppointmentDialogs';
 import { PreparationSection } from './PreparationSection';
 import { ResultSection } from './ResultSection';
@@ -64,7 +62,7 @@ import { BackBar, BackLink } from '@/components/ui/BackLink';
 import { ExternalLink } from '@/components/ui/ExternalLink';
 import { AddressWithMaps } from '@/components/maps/MapLinks';
 
-type OpenDialog = 'reschedule' | 'followUp' | 'cancel' | 'request' | 'edit' | null;
+type OpenDialog = 'change' | 'cancel' | 'request' | 'edit' | null;
 
 /**
  * The appointment page (spec §1, §2-2): details, handover notes, preparation, meeting
@@ -86,8 +84,6 @@ export function AppointmentPage() {
   const [dialog, setDialog] = useState<OpenDialog>(() =>
     search.get('edit') === '1' ? 'edit' : null,
   );
-  // 「すぐ日程を変更する」 from the モ変・先変 dialog carries its reason into the date change.
-  const [rescheduleReason, setRescheduleReason] = useState<ChangeReason | null>(null);
   const closeEdit = (saved: boolean) => {
     setDialog(null);
     if (backToMail) {
@@ -151,25 +147,22 @@ export function AppointmentPage() {
                       変更依頼を出す
                     </Button>
                   )}
+                  {/* 12/9: date and rep are changed only through モ変・先変 (担当だけでもモ変). */}
                   {abilities.followUp && (
                     <Button
                       variant="secondary"
                       icon={<CalendarSync className="size-4" aria-hidden="true" />}
-                      onClick={() => setDialog('followUp')}
+                      onClick={() => setDialog('change')}
                     >
                       モ変・先変の対応
                     </Button>
                   )}
-                  {abilities.reschedule && (
+                  {abilities.reschedule && appointment.status === 'ON_HOLD' && (
                     <Button
-                      variant={appointment.status === 'ON_HOLD' ? 'primary' : 'secondary'}
                       icon={<CalendarClock className="size-4" aria-hidden="true" />}
-                      onClick={() => {
-                        setRescheduleReason(null);
-                        setDialog('reschedule');
-                      }}
+                      onClick={() => setDialog('change')}
                     >
-                      {appointment.status === 'ON_HOLD' ? '新しい日程を入れる' : '日時・担当を変更'}
+                      新しい日程を入れる
                     </Button>
                   )}
                   {abilities.editDetails && (
@@ -303,18 +296,12 @@ export function AppointmentPage() {
                     action={
                       appointment.followUp.state === 'ON_HOLD'
                         ? abilities.reschedule && (
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                setRescheduleReason(null);
-                                setDialog('reschedule');
-                              }}
-                            >
+                            <Button size="sm" onClick={() => setDialog('change')}>
                               新しい日程を入れる
                             </Button>
                           )
                         : abilities.followUp && (
-                            <Button size="sm" onClick={() => setDialog('followUp')}>
+                            <Button size="sm" onClick={() => setDialog('change')}>
                               対応する
                             </Button>
                           )
@@ -590,22 +577,11 @@ export function AppointmentPage() {
               </div>
             </div>
 
-            {dialog === 'reschedule' && (
-              <RescheduleDialog
+            {dialog === 'change' && (
+              <ChangeFlow
                 appointment={appointment}
                 changeRequestId={openRequest?.id}
-                initialReason={rescheduleReason}
                 onClose={() => setDialog(null)}
-              />
-            )}
-            {dialog === 'followUp' && (
-              <FollowUpDialog
-                appointment={appointment}
-                onClose={() => setDialog(null)}
-                onRescheduleNow={(reason) => {
-                  setRescheduleReason(reason);
-                  setDialog('reschedule');
-                }}
               />
             )}
             {dialog === 'cancel' && (

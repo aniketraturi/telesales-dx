@@ -157,29 +157,62 @@ export function RescheduleDialog({
           // Wide and tall (11/27): the whole working day is in view without scrolling the dialog.
           dayHeight="max(22rem, calc(100dvh - 27rem))"
         />
-        <fieldset>
-          <legend className="mb-1 text-sm font-bold">理由</legend>
-          <div className="flex gap-6">
-            {[Reason.OurSide, Reason.CustomerSide].map((value) => (
-              <Checkbox
-                key={value}
-                type="radio"
-                name="reason"
-                label={ja.changeReason[value]}
-                checked={reason === value}
-                onChange={() => setReason(value)}
-              />
-            ))}
-          </div>
-        </fieldset>
+        {initialReason ? (
+          // Chosen a step before in 「モ変・先変の対応」: not asked twice (12/9).
+          <p className="text-sm">
+            <span className="font-bold">理由：</span>
+            {ja.changeReason[initialReason]}
+          </p>
+        ) : (
+          <fieldset>
+            <legend className="mb-1 text-sm font-bold">理由</legend>
+            <div className="flex gap-6">
+              {[Reason.OurSide, Reason.CustomerSide].map((value) => (
+                <Checkbox
+                  key={value}
+                  type="radio"
+                  name="reason"
+                  label={ja.changeReason[value]}
+                  checked={reason === value}
+                  onChange={() => setReason(value)}
+                />
+              ))}
+            </div>
+          </fieldset>
+        )}
         <p className="text-xs text-ink-sub">
-          変更すると、予定表・前日確認・担当営業へのお知らせ（N6）に反映され、「
+          担当営業だけを入れ替えるときも、ここで担当を選び直します（モ変）。変更すると、予定表・前日確認・担当営業へのお知らせ（N6）に反映され、「
           {reason ? followUpLabel({ state: 'DONE', reason }) : 'モ変済み／先変済み'}
           」になります。
         </p>
       </div>
     </Dialog>
   );
+}
+
+/**
+ * The one way to change an appointment's date or rep (12/9): 「モ変・先変の対応」 first, then — for
+ * 「すぐ日程を変更する」 — the date change with the reason already chosen. The calendar, the
+ * appointment page and the change requests all open this, so every change gets its state.
+ * A 調整待ち appointment opens straight on the date change (「新しい日程を入れる」).
+ */
+export function ChangeFlow({
+  appointment,
+  onClose,
+  changeRequestId,
+}: DialogProps & { changeRequestId?: string }) {
+  const [reason, setReason] = useState<ChangeReason | null>(null);
+  if (appointment.status === 'ON_HOLD' || reason) {
+    return (
+      <RescheduleDialog
+        appointment={appointment}
+        changeRequestId={changeRequestId}
+        initialReason={reason}
+        onClose={onClose}
+      />
+    );
+  }
+  return <FollowUpDialog appointment={appointment} onClose={onClose} onRescheduleNow={setReason} />;
 }
 
 type FollowUpChoice = 'now' | 'PENDING' | 'ON_HOLD' | 'KEPT';
@@ -205,8 +238,9 @@ export function FollowUpDialog({
   const choices: { value: FollowUpChoice; label: string; description: string }[] = [
     {
       value: 'now',
-      label: 'すぐ日程を変更する',
-      description: '新しい日時が決まっている。このあと日時を選びます（「済み」になります）。',
+      label: 'すぐ変更する',
+      description:
+        '新しい日時、または入れ替える担当営業が決まっている。このあと日時・担当を選びます（「済み」になります）。',
     },
     {
       value: 'PENDING',

@@ -22,6 +22,7 @@ const ROUTES = [
   '/appointments/{ID}/mail/booking',
   '/appointments/day-before',
   '/appointments/change-requests',
+  '/appointments/follow-ups',
   '/appointments/next-actions',
   '/telema',
   '/telema/shifts',
