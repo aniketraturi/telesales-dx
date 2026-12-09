@@ -383,6 +383,9 @@ export function SchedulePage() {
           : ids.join(','),
     });
   };
+  // Pressing a name in the team view shows that one person (12/9); 全員 in the menu brings
+  // everyone back. With one person shown there is nowhere to jump.
+  const jumpTo = people.length > 1 ? (personId: string) => setChosen([personId]) : undefined;
   const holidays = schedule.data?.holidays ?? [];
 
   // Keyboard shortcuts, as in Google Calendar (not while typing or with a dialog open).
@@ -1180,6 +1183,7 @@ export function SchedulePage() {
                           : undefined
                       }
                       fixedHours={workHours ? { start: WORK_START, end: WORK_END } : undefined}
+                      onPerson={jumpTo}
                     />
                   );
                 }
@@ -1189,6 +1193,7 @@ export function SchedulePage() {
                       date={date}
                       people={visible}
                       compact={phone}
+                      onPerson={jumpTo}
                       events={events}
                       holidays={data.holidays}
                       onEvent={setSelected}
@@ -1334,6 +1339,7 @@ export function SchedulePage() {
                       peek={peek.bind}
                       showFree={showFree}
                       colorOrder={order}
+                      onPerson={jumpTo}
                       onDay={(_personId, day) => update({ view: 'day', date: day })}
                       onAdd={
                         canWritePlans

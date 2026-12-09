@@ -5,6 +5,7 @@ import { cn } from '@/components/ui/cn';
 import { formatTime } from '@/lib/format';
 import { type CalendarEvent, EVENT_STYLE, eventsOn, isDayOff } from '../events';
 import { Avatar } from './Avatar';
+import { PersonJump } from './PersonJump';
 import type { PeekBinder } from './EventPeek';
 import {
   freeMinutes,
@@ -41,6 +42,8 @@ interface DayTimelineProps {
   corner?: ReactNode;
   /** 9–18 mode (telemarketing, 11/27): these hours only. */
   fixedHours?: { start: number; end: number };
+  /** Pressing a name shows only that person (12/9). */
+  onPerson?: (personId: string) => void;
 }
 
 /**
@@ -62,6 +65,7 @@ export function DayTimeline({
   corner,
   maxHeight = 'calc(100dvh - 15rem)',
   fixedHours,
+  onPerson,
 }: DayTimelineProps) {
   // 5:00–24:00 (request 11/11), opened scrolled to the morning.
   const { start: START, end: END } =
@@ -159,16 +163,21 @@ export function DayTimeline({
                   style={{ width: NAME_W, minWidth: NAME_W }}
                 >
                   <Avatar size="sm" name={person.name} color={personColor(person.id, colorOrder)} />
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] leading-4 font-bold">{person.name}</p>
-                    <p className="truncate text-[10px] leading-4 text-ink-sub">
+                  <PersonJump
+                    name={person.name}
+                    onJump={onPerson ? () => onPerson(person.id) : undefined}
+                  >
+                    <span className="block truncate text-[13px] leading-4 font-bold">
+                      {person.name}
+                    </span>
+                    <span className="block truncate text-[10px] leading-4 text-ink-sub">
                       {allDay.length > 0
                         ? allDay.map((event) => event.title).join('・')
                         : closed
                           ? '休日'
                           : `空き ${hoursLabel(free)}`}
-                    </p>
-                  </div>
+                    </span>
+                  </PersonJump>
                 </div>
                 <div
                   role={onRange && !closed ? 'button' : undefined}

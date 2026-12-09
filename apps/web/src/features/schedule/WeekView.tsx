@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { cn } from '@/components/ui/cn';
 import { formatShortDate, formatTime, todayJst } from '@/lib/format';
 import { Avatar } from './calendar/Avatar';
+import { PersonJump } from './calendar/PersonJump';
 import type { PeekBinder } from './calendar/EventPeek';
 import { busyRanges, freeMinutes, hoursLabel, WORK_END, WORK_START } from './calendar/layout';
 import { personColor } from './calendar/people';
@@ -23,6 +24,8 @@ interface WeekViewProps {
   peek?: PeekBinder;
   showFree?: boolean;
   colorOrder?: string[];
+  /** Pressing a name shows only that person (12/9). */
+  onPerson?: (personId: string) => void;
   /** Top-left cell: who is shown and paging. */
   corner?: ReactNode;
 }
@@ -61,21 +64,24 @@ export function PersonSummary({
   color,
   appointments,
   freeMinutes: free,
+  onJump,
 }: {
   name: string;
   color: string;
   appointments: number;
   freeMinutes: number;
+  /** Show only this person (12/9). */
+  onJump?: () => void;
 }) {
   return (
     <div className="flex items-center gap-2">
       <Avatar name={name} color={color} />
-      <div className="min-w-0">
-        <p className="truncate text-sm leading-5 font-bold">{name}</p>
-        <p className="truncate text-[11px] leading-4 text-ink-sub">
+      <PersonJump name={name} onJump={onJump}>
+        <span className="block truncate text-sm leading-5 font-bold">{name}</span>
+        <span className="block truncate text-[11px] leading-4 text-ink-sub">
           {`アポ ${appointments} · 空き ${hoursLabel(free)}`}
-        </p>
-      </div>
+        </span>
+      </PersonJump>
     </div>
   );
 }
@@ -98,6 +104,7 @@ export function WeekView({
   peek,
   showFree = false,
   colorOrder,
+  onPerson,
   corner,
   dayCount = 7,
 }: WeekViewProps) {
@@ -186,7 +193,12 @@ export function WeekView({
                   scope="row"
                   className="sticky left-0 z-[5] border-b border-line bg-surface px-3 py-2 text-left align-top font-normal group-hover/row:bg-column"
                 >
-                  <PersonSummary name={person.name} color={color} {...totals} />
+                  <PersonSummary
+                    name={person.name}
+                    color={color}
+                    {...totals}
+                    onJump={onPerson ? () => onPerson(person.id) : undefined}
+                  />
                 </th>
                 {days.map((date) => {
                   const dayEvents = eventsOn(events, date, person.id);

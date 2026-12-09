@@ -2,6 +2,7 @@ import type { CalendarDayDto, UserRef } from '@telesales/shared';
 import { isWeekend } from '@telesales/shared';
 import { cn } from '@/components/ui/cn';
 import { Avatar } from './calendar/Avatar';
+import { PersonJump } from './calendar/PersonJump';
 import type { PeekBinder } from './calendar/EventPeek';
 import { freeMinutes, hoursLabel } from './calendar/layout';
 import { personColor } from './calendar/people';
@@ -42,6 +43,8 @@ interface DayViewProps {
   clickMinutes?: number;
   /** Phones (12/9): narrower columns and a shorter heading, so two people fit side by side. */
   compact?: boolean;
+  /** Pressing a name shows only that person (12/9). */
+  onPerson?: (personId: string) => void;
 }
 
 /** One day, one column per person: who is free when, side by side (spec §6). */
@@ -70,6 +73,7 @@ export function DayView({
   fit,
   officeSpan,
   compact = false,
+  onPerson,
 }: DayViewProps) {
   const holiday = holidays.find((day) => day.date === date);
   const off = isWeekend(date) || Boolean(holiday);
@@ -142,19 +146,22 @@ export function DayView({
                   color={personColor(person.id, order)}
                   size={compact ? 'sm' : 'md'}
                 />
-                <div className="min-w-0">
-                  <p
+                <PersonJump
+                  name={person.name}
+                  onJump={onPerson ? () => onPerson(person.id) : undefined}
+                >
+                  <span
                     className={cn(
-                      'truncate font-bold',
+                      'block truncate font-bold',
                       compact ? 'text-[13px] leading-4' : 'text-sm leading-5',
                     )}
                     title={compact ? person.name : undefined}
                   >
                     {person.name}
-                  </p>
-                  <p
+                  </span>
+                  <span
                     className={cn(
-                      'truncate text-ink-sub',
+                      'block truncate text-ink-sub',
                       compact ? 'text-[10px] leading-4' : 'text-[11px] leading-4',
                     )}
                   >
@@ -166,8 +173,8 @@ export function DayView({
                         空き {hoursLabel(free)}
                       </span>
                     )}
-                  </p>
-                </div>
+                  </span>
+                </PersonJump>
               </div>
             ),
           };
