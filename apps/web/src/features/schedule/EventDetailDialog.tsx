@@ -10,6 +10,7 @@ import { DescriptionList } from '@/components/ui/DescriptionList';
 import { Dialog } from '@/components/ui/Dialog';
 import { useCurrentUser } from '@/features/auth/hooks/useSession';
 import { useAppointment } from '@/features/appointments/api';
+import { FollowUpBadge } from '@/features/appointments/AppointmentBadges';
 import { ChangeFlow, EditDetailsDialog } from '@/features/appointments/AppointmentDialogs';
 import { useOptionList } from '@/features/reference/useReference';
 import { errorMessageOf } from '@/lib/api/errorMessage';
@@ -184,7 +185,21 @@ export function EventDetailDialog({ event, onClose, onEdit }: EventDetailDialogP
                   ]
                 : []),
               ...(plan.title !== plan.companyName
-                ? [{ label: '件名', value: plan.title, wide: true }]
+                ? [
+                    {
+                      label: '件名',
+                      // 変更の対応 next to the name (12/9), as on the calendar.
+                      value: plan.appointment?.followUp ? (
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          {plan.title}
+                          <FollowUpBadge followUp={plan.appointment.followUp} />
+                        </span>
+                      ) : (
+                        plan.title
+                      ),
+                      wide: true,
+                    },
+                  ]
                 : []),
               // 住所・最寄駅・部署・訪問先担当者 (11/27).
               ...(plan.appointment
