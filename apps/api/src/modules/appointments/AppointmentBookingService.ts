@@ -462,6 +462,7 @@ export class AppointmentBookingService {
             version: { increment: 1 },
             // A new time needs a new day-before check; a new rep needs to confirm again.
             dayBeforeResult: null,
+            dayBeforeNote: null,
             dayBeforeCheckedById: null,
             dayBeforeCheckedAt: null,
             ...(repChanged ? { salesConfirmedAt: null } : {}),

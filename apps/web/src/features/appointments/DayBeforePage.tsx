@@ -11,6 +11,8 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { QueryState } from '@/components/ui/QueryState';
 import { Checkbox } from '@/components/ui/Checkbox';
+import { Dialog } from '@/components/ui/Dialog';
+import { Textarea } from '@/components/ui/Textarea';
 import { cn } from '@/components/ui/cn';
 import { useCurrentUser } from '@/features/auth/hooks/useSession';
 import { usePermission } from '@/features/auth/hooks/usePermission';
@@ -102,17 +104,27 @@ export function DayBeforePage() {
                           {item.bookedBy.name}
                           {item.assignee && `・確認する人 ${item.assignee.name}`}
                         </p>
+                        {item.dayBeforeNote && (
+                          <p className="mt-1 text-sm whitespace-pre-wrap">
+                            <span className="font-bold">コメント：</span>
+                            {item.dayBeforeNote}
+                          </p>
+                        )}
                       </div>
                       {canCheck && (
                         <div className="flex flex-wrap items-center gap-2">
                           <DayBeforeChoice
                             result={item.dayBeforeResult}
+                            note={item.dayBeforeNote}
+                            companyName={item.company.name}
                             savingResult={
                               check.isPending && check.variables.id === item.id
                                 ? check.variables.request.result
                                 : null
                             }
-                            onPick={(result) => check.mutate({ id: item.id, request: { result } })}
+                            onPick={(result, note) =>
+                              check.mutateAsync({ id: item.id, request: { result, note } })
+                            }
                           />
                           {item.dayBeforeResult && afterNoon && (
                             <Link
@@ -158,15 +170,37 @@ const DONE: Record<DayBeforeResult, { icon: typeof CircleCheck; tone: string }> 
  */
 export function DayBeforeChoice({
   result,
+  note = null,
+  companyName = '',
   savingResult,
   onPick,
 }: {
   result: DayBeforeResult | null;
+  /** The memo written with the current result (12/9). */
+  note?: string | null;
+  companyName?: string;
   savingResult: DayBeforeResult | null;
-  onPick: (result: DayBeforeResult) => void;
+  /** The memo is passed for 確認済み only; the other results clear it. */
+  onPick: (result: DayBeforeResult, note?: string | null) => unknown;
 }) {
   const [changing, setChanging] = useState(false);
-  if (result && !changing && !savingResult) {
+  // 12/9: 確認済み first asks for a memo of the call; the check is recorded from the dialog.
+  const [writing, setWriting] = useState(false);
+  const memoDialog = (
+    <DayBeforeMemoDialog
+      open={writing}
+      companyName={companyName}
+      initialNote={result === DayBeforeResult.Confirmed ? note : null}
+      saving={savingResult === DayBeforeResult.Confirmed}
+      onClose={() => setWriting(false)}
+      onSave={async (memo) => {
+        await onPick(DayBeforeResult.Confirmed, memo);
+        setWriting(false);
+        setChanging(false);
+      }}
+    />
+  );
+  if (result && !changing && !savingResult && !writing) {
     const done = DONE[result];
     const Icon = done.icon;
     return (
@@ -198,7 +232,11 @@ export function DayBeforeChoice({
           aria-pressed={result === choice}
           className={cn(result === choice && 'border-main text-main')}
           onClick={() => {
-            onPick(choice);
+            if (choice === DayBeforeResult.Confirmed) {
+              setWriting(true);
+              return;
+            }
+            void Promise.resolve(onPick(choice, null)).catch(() => undefined);
             setChanging(false);
           }}
         >
@@ -210,6 +248,82 @@ export function DayBeforeChoice({
           やめる
         </Button>
       )}
+      {memoDialog}
     </>
+  );
+}
+
+/**
+ * 「前日確認のコメント」 (12/9): what the customer said on the day-before call. Saving it
+ * records 確認済み; the memo goes under the appointment in the 12:00 mail (N4) and in N14.
+ * The dialog stays open if saving fails, so nothing typed is lost.
+ */
+export function DayBeforeMemoDialog({
+  open,
+  companyName,
+  initialNote,
+  saving,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  companyName: string;
+  initialNote: string | null;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (note: string) => Promise<void>;
+}) {
+  const [note, setNote] = useState(initialNote ?? '');
+  const [error, setError] = useState<unknown>(null);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setNote(initialNote ?? '');
+      setError(null);
+    }
+  }
+  const save = async () => {
+    setError(null);
+    try {
+      await onSave(note);
+    } catch (caught) {
+      setError(caught);
+    }
+  };
+  return (
+    <Dialog
+      open={open}
+      title="前日確認のコメント"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="primary" loading={saving} onClick={() => void save()}>
+            確認済み
+          </Button>
+          <Button variant="secondary" disabled={saving} onClick={onClose}>
+            キャンセル
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-ink-sub">
+          {companyName && <span className="mr-2 font-bold text-ink">{companyName}</span>}
+          電話で聞いた先方の様子を書いてください。12時の翌日のアポのメール（N4）で、このアポの
+          [前日確認] の欄に入ります。
+        </p>
+        {error != null && <Alert tone="error">{errorMessageOf(error)}</Alert>}
+        <Textarea
+          aria-label="前日確認のコメント"
+          rows={6}
+          maxLength={1000}
+          value={note}
+          autoFocus
+          placeholder="例：予定どおりで問題なし。駐車場は正面入口の左側。"
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </div>
+    </Dialog>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  AppointmentSource,
   AppointmentStatus,
   type EmailDraftDto,
   EmailStatus,
@@ -64,6 +65,9 @@ export function mailAppointmentOf(
     handoverNotes: row.handoverNotes,
     visitAddress: row.visitAddress,
     meetingUrl: row.meetingUrl,
+    salesBooked: row.source === AppointmentSource.SalesBooked,
+    dayBeforeResult: row.dayBeforeResult,
+    dayBeforeNote: row.dayBeforeNote,
     company: {
       name: row.company.name,
       clientNo: row.company.clientNo,

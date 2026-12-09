@@ -29,6 +29,11 @@ export interface MailAppointment {
   handoverNotes: string | null;
   visitAddress: string | null;
   meetingUrl: string | null;
+  /** A rep's own appointment: no day-before check (spec §7). */
+  salesBooked?: boolean;
+  dayBeforeResult?: DayBeforeResult | null;
+  /** Memo of the day-before call (12/9). */
+  dayBeforeNote?: string | null;
   company: {
     name: string;
     clientNo: string | null;
@@ -71,6 +76,33 @@ const DAY_BEFORE_LABEL: Record<DayBeforeResult, string> = {
   [DayBeforeResult.NotReached]: '未確認（連絡がつかず）',
   [DayBeforeResult.Changed]: '変更あり',
 };
+
+/** A memo of several lines, with the lines after the first indented under the label. */
+function memoText(note: string, indent: string): string {
+  return note
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(`\n${indent}`);
+}
+
+/**
+ * The day-before line in N4 (12/9): the result and the memo of the call, 「未実施」 while
+ * nobody has checked yet, 「対象外」 for a rep's own appointment.
+ */
+export function dayBeforeLine(appointment: MailAppointment): string {
+  const label = '[前日確認] ';
+  if (appointment.salesBooked) {
+    return `${label}対象外（営業が取ったアポ）`;
+  }
+  if (!appointment.dayBeforeResult) {
+    return `${label}未実施`;
+  }
+  const result = DAY_BEFORE_LABEL[appointment.dayBeforeResult];
+  const note = appointment.dayBeforeNote?.trim();
+  return note ? `${label}${result}：${memoText(note, '　　')}` : `${label}${result}`;
+}
 
 /** 「小田 理恵」 → 「小田」 (today's mails show the booker's family name). */
 export function familyName(fullName: string): string {
@@ -157,6 +189,7 @@ export function dayBeforeResultMail(
     `[訪問日時] ${formatJstDateTime(appointment.startsAt)}`,
     `[訪問形態] ${formatInMail(appointment)}`,
     `[確認結果] ${DAY_BEFORE_LABEL[result]}`,
+    `[前日確認メモ] ${appointment.dayBeforeNote?.trim() ? memoText(appointment.dayBeforeNote, '') : ''}`,
     `[確認した人] ${checkerName}`,
   ];
   return {
@@ -173,6 +206,7 @@ function scheduleLine(appointment: MailAppointment, appBaseUrl: string): string[
     appointment.format === MeetingFormat.Online
       ? `　会議URL：${appointment.meetingUrl ?? '未登録'}`
       : `　住所：${value(appointment.visitAddress ?? appointment.company.address)}`,
+    `　${dayBeforeLine(appointment)}`,
     `　${appBaseUrl}/appointments/${appointment.id}`,
   ];
 }

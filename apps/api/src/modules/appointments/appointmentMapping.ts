@@ -101,6 +101,7 @@ export function toListItem(row: AppointmentListRow | AppointmentDetailRow): Appo
     isNewAppointment: row.isNewAppointment,
     salesConfirmedAt: iso(row.salesConfirmedAt),
     dayBeforeResult: row.dayBeforeResult,
+    dayBeforeNote: row.dayBeforeNote,
     hasMeetingUrl: Boolean(row.meetingUrl),
     hasResult: row._count.meetingResults > 0,
     openChangeRequest: open?.status ?? null,
