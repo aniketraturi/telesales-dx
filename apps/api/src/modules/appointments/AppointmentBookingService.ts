@@ -485,6 +485,7 @@ export class AppointmentBookingService {
             version: { increment: 1 },
             // A new time needs a new day-before check; a new rep needs to confirm again.
             dayBeforeResult: null,
+            dayBeforeNote: null,
             dayBeforeCheckedById: null,
             dayBeforeCheckedAt: null,
             ...(repChanged ? { salesConfirmedAt: null } : {}),
@@ -614,8 +615,10 @@ export class AppointmentBookingService {
           ...(hold
             ? {
                 status: AppointmentStatus.OnHold,
-                // The new date needs its own day-before check.
+                // The new date needs its own day-before check, and the memo of the old call
+                // goes with it (as when the date is changed).
                 dayBeforeResult: null,
+                dayBeforeNote: null,
                 dayBeforeCheckedById: null,
                 dayBeforeCheckedAt: null,
               }

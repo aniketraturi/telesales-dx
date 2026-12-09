@@ -164,6 +164,11 @@ export type ChangeRequestRequest = z.infer<typeof changeRequestRequestSchema>;
 
 export const dayBeforeCheckRequestSchema = z.object({
   result: z.enum(['CONFIRMED', 'NOT_REACHED', 'CHANGED']),
+  /**
+   * Memo of the call (12/9): what the customer said. Written when 確認済み is chosen and
+   * printed under the appointment in N4 and in N14. Empty or left out = no memo.
+   */
+  note: z.string().trim().max(1000).nullish(),
 });
 export type DayBeforeCheckRequest = z.infer<typeof dayBeforeCheckRequestSchema>;
 
@@ -218,6 +223,7 @@ export interface AppointmentListItem {
   isNewAppointment: boolean;
   salesConfirmedAt: string | null;
   dayBeforeResult: DayBeforeResult | null;
+  dayBeforeNote: string | null;
   hasMeetingUrl: boolean;
   hasResult: boolean;
   openChangeRequest: ChangeRequestStatus | null;

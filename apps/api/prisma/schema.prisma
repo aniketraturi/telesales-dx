@@ -699,6 +699,8 @@ model Appointment {
   dayBeforeResult       DayBeforeResult?  @map("day_before_result")
   dayBeforeCheckedById  String?           @map("day_before_checked_by_id") @db.Uuid
   dayBeforeCheckedAt    DateTime?         @map("day_before_checked_at") @db.Timestamptz(6)
+  /// What the customer said on the day-before call (12/9); printed in N4 and N14
+  dayBeforeNote         String?           @map("day_before_note")
   status                AppointmentStatus @default(SCHEDULED)
   source                AppointmentSource
   originalAppointmentId String?           @map("original_appointment_id") @db.Uuid

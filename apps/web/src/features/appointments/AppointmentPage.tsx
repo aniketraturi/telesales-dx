@@ -58,6 +58,7 @@ import {
 import { PreparationSection } from './PreparationSection';
 import { ResultSection } from './ResultSection';
 import { TimelineSection } from './TimelineSection';
+import { DayBeforeMemoDialog } from './DayBeforePage';
 import { BackBar, BackLink } from '@/components/ui/BackLink';
 import { ExternalLink } from '@/components/ui/ExternalLink';
 import { AddressWithMaps } from '@/components/maps/MapLinks';
@@ -78,6 +79,7 @@ export function AppointmentPage() {
   const query = useAppointment(id);
   const confirm = useConfirmAppointment(id);
   const dayBefore = useDayBeforeCheck();
+  const [writingDayBefore, setWritingDayBefore] = useState(false);
   const confirmTentative = useConfirmCandidate();
   const me = useCurrentUser();
   const customerTypes = useOptionList(OptionCategory.CustomerType);
@@ -389,12 +391,35 @@ export function AppointmentPage() {
                           dayBefore.isPending && dayBefore.variables.request.result === result
                         }
                         onClick={() =>
-                          dayBefore.mutate({ id: appointment.id, request: { result } })
+                          result === DayBeforeResult.Confirmed
+                            ? setWritingDayBefore(true)
+                            : dayBefore.mutate({
+                                id: appointment.id,
+                                request: { result, note: null },
+                              })
                         }
                       >
                         {ja.dayBefore[result]}
                       </Button>
                     ))}
+                    <DayBeforeMemoDialog
+                      open={writingDayBefore}
+                      companyName={appointment.company.name}
+                      initialNote={
+                        appointment.dayBeforeResult === DayBeforeResult.Confirmed
+                          ? appointment.dayBeforeNote
+                          : null
+                      }
+                      saving={dayBefore.isPending}
+                      onClose={() => setWritingDayBefore(false)}
+                      onSave={async (note) => {
+                        await dayBefore.mutateAsync({
+                          id: appointment.id,
+                          request: { result: DayBeforeResult.Confirmed, note },
+                        });
+                        setWritingDayBefore(false);
+                      }}
+                    />
                     {appointment.dayBeforeResult && (
                       <LinkButton
                         variant="primary"
@@ -455,6 +480,15 @@ export function AppointmentPage() {
                         value: appointment.handoverNotes,
                         wide: true,
                       },
+                      ...(appointment.dayBeforeNote
+                        ? [
+                            {
+                              label: '前日確認のコメント',
+                              value: appointment.dayBeforeNote,
+                              wide: true,
+                            },
+                          ]
+                        : []),
                       { label: '取引区分', value: customerTypes.labelOf(appointment.customerType) },
                       { label: 'テレマリスト名', value: appointment.listName },
                       {

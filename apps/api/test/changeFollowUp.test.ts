@@ -188,6 +188,8 @@ describe('setFollowUp', () => {
       followUpState: 'ON_HOLD',
       followUpReason: 'CUSTOMER_SIDE',
       dayBeforeResult: null,
+      // The memo of the old day-before call must not stay with the next date (#11).
+      dayBeforeNote: null,
     });
     const plan = writes.find((w) => w.model === 'schedulePlan');
     expect((plan?.args.data as { deletedAt: unknown }).deletedAt).toBeInstanceOf(Date);

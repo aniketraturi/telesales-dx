@@ -334,10 +334,14 @@ export class AppointmentWorkService {
     if (!this.policy.abilitiesFor(actor, factsOf(row)).dayBeforeCheck) {
       throw new ForbiddenError();
     }
+    // Each check replaces the memo: a result chosen without one clears the old memo, so a
+    // memo never shows next to a result it was not written for.
+    const note = command.note?.trim() || null;
     await this.prisma.appointment.update({
       where: { id },
       data: {
         dayBeforeResult: command.result,
+        dayBeforeNote: note,
         dayBeforeCheckedById: actor.id,
         dayBeforeCheckedAt: this.clock.now(),
       },
@@ -347,8 +351,8 @@ export class AppointmentWorkService {
       actorUserId: actor.id,
       targetType: 'appointment',
       targetId: id,
-      before: { dayBeforeResult: row.dayBeforeResult },
-      after: { dayBeforeResult: command.result },
+      before: { dayBeforeResult: row.dayBeforeResult, dayBeforeNote: row.dayBeforeNote },
+      after: { dayBeforeResult: command.result, dayBeforeNote: note },
     });
     return this.queries.detail(actor, id);
   }
