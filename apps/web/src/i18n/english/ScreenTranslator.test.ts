@@ -19,6 +19,11 @@ describe('ScreenTranslator', () => {
     );
   });
 
+  it('translates the week line of a person in the schedule as one piece (12/9)', () => {
+    expect(translator.translate('アポ 5 · 空き 26.5時間')).toBe('5 appts · free 26.5h');
+    expect(translator.translate('アポ 0 · 空き 40時間')).toBe('0 appts · free 40h');
+  });
+
   it('leaves names and other unknown text alone', () => {
     expect(translator.translate('株式会社モラブ')).toBe('株式会社モラブ');
     expect(translator.translate('V Someshvari')).toBe('V Someshvari');

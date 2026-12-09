@@ -41,7 +41,6 @@ export function CompanyGroupCard({ company }: { company: CompanyDetail }) {
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
   const members = company.groupMembers;
   const candidates = company.sameNameCompanies;
-  if (members.length === 0 && candidates.length === 0) return null;
   const error = group.error ?? ungroup.error;
 
   return (
@@ -70,9 +69,8 @@ export function CompanyGroupCard({ company }: { company: CompanyDetail }) {
           {errorMessageOf(error)}
         </Alert>
       )}
-      {members.length > 0 && (
-        <GroupTable company={company} members={members} appointments={company.groupAppointments} />
-      )}
+      {/* Shown for a company with one office too (12/9): then it is the one row, 表示中. */}
+      <GroupTable company={company} members={members} appointments={company.groupAppointments} />
       {candidates.length > 0 && canEdit && (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-ink-sub">

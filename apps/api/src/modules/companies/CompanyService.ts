@@ -482,20 +482,19 @@ export class CompanyService {
       orderBy: { createdAt: 'asc' },
       take: 100,
     });
-    const groupIds = groupMembers.length > 0 ? [company.id, ...groupMembers.map((m) => m.id)] : [];
-    const groupAppointmentRows = groupIds.length
-      ? await this.prisma.appointment.findMany({
-          where: { companyId: { in: groupIds }, status: { not: 'CANCELLED' } },
-          select: {
-            id: true,
-            companyId: true,
-            startsAt: true,
-            status: true,
-            salesRep: userRefSelect,
-          },
-          orderBy: { startsAt: 'desc' },
-        })
-      : [];
+    // The office table is shown for a company with one office too (12/9): its own アポ as well.
+    const groupIds = [company.id, ...groupMembers.map((m) => m.id)];
+    const groupAppointmentRows = await this.prisma.appointment.findMany({
+      where: { companyId: { in: groupIds }, status: { not: 'CANCELLED' } },
+      select: {
+        id: true,
+        companyId: true,
+        startsAt: true,
+        status: true,
+        salesRep: userRefSelect,
+      },
+      orderBy: { startsAt: 'desc' },
+    });
     const groupAppointments: Record<string, GroupAppointmentDto> = {};
     for (const row of groupAppointmentRows) {
       groupAppointments[row.companyId] ??= {

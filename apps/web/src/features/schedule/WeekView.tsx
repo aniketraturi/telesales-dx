@@ -28,6 +28,57 @@ interface WeekViewProps {
 }
 
 const CHIPS = 3;
+
+function isAppointment(event: CalendarEvent): boolean {
+  return event.kind === 'appointment' || event.kind === 'salesAppointment';
+}
+
+/**
+ * A person's week in numbers: appointments, and free time in office hours on working days
+ * (weekends and holidays left out).
+ */
+export function weekTotals(
+  personId: string,
+  days: string[],
+  events: CalendarEvent[],
+  closed: (date: string) => boolean,
+): { appointments: number; freeMinutes: number } {
+  const weekEvents = days.flatMap((date) => eventsOn(events, date, personId));
+  return {
+    appointments: new Set(weekEvents.filter(isAppointment).map((event) => event.key)).size,
+    freeMinutes: days
+      .filter((date) => !closed(date))
+      .reduce((sum, date) => sum + freeMinutes(eventsOn(events, date, personId), date), 0),
+  };
+}
+
+/**
+ * Who a row is (avatar, name, アポ · 空き), in the team week and beside one person's hours
+ * (12/9). The numbers are one piece of text so the English view can translate the whole line.
+ */
+export function PersonSummary({
+  name,
+  color,
+  appointments,
+  freeMinutes: free,
+}: {
+  name: string;
+  color: string;
+  appointments: number;
+  freeMinutes: number;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <Avatar name={name} color={color} />
+      <div className="min-w-0">
+        <p className="truncate text-sm leading-5 font-bold">{name}</p>
+        <p className="truncate text-[11px] leading-4 text-ink-sub">
+          {`アポ ${appointments} · 空き ${hoursLabel(free)}`}
+        </p>
+      </div>
+    </div>
+  );
+}
 /** Bigger teams get shorter rows so more people fit on screen. */
 const COMPACT_FROM = 8;
 
@@ -56,8 +107,6 @@ export function WeekView({
   const order = colorOrder ?? people.map((person) => person.id);
   const compact = people.length >= COMPACT_FROM;
   const chips = compact ? 2 : CHIPS;
-  const isAppointment = (event: CalendarEvent) =>
-    event.kind === 'appointment' || event.kind === 'salesAppointment';
 
   return (
     <div className="schedule-scroll isolate overflow-x-auto border border-line bg-surface">
@@ -125,28 +174,19 @@ export function WeekView({
         <tbody>
           {people.map((person) => {
             const color = personColor(person.id, order);
-            const weekEvents = days.flatMap((date) => eventsOn(events, date, person.id));
-            const weekAppointments = new Set(
-              weekEvents.filter(isAppointment).map((event) => event.key),
-            ).size;
-            const weekFree = days
-              .filter((date) => !isWeekend(date) && !holidayName(date))
-              .reduce((sum, date) => sum + freeMinutes(eventsOn(events, date, person.id), date), 0);
+            const totals = weekTotals(
+              person.id,
+              days,
+              events,
+              (date) => isWeekend(date) || Boolean(holidayName(date)),
+            );
             return (
               <tr key={person.id} className="group/row">
                 <th
                   scope="row"
                   className="sticky left-0 z-[5] border-b border-line bg-surface px-3 py-2 text-left align-top font-normal group-hover/row:bg-column"
                 >
-                  <div className="flex items-center gap-2">
-                    <Avatar name={person.name} color={color} />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm leading-5 font-bold">{person.name}</p>
-                      <p className="truncate text-[11px] leading-4 text-ink-sub">
-                        アポ {weekAppointments} · 空き {hoursLabel(weekFree)}
-                      </p>
-                    </div>
-                  </div>
+                  <PersonSummary name={person.name} color={color} {...totals} />
                 </th>
                 {days.map((date) => {
                   const dayEvents = eventsOn(events, date, person.id);
