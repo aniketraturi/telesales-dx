@@ -1164,6 +1164,9 @@ export const EXACT: Readonly<Record<string, string>> = {
   コメント: 'Comment',
   日時を変更: 'Change date/time',
   '日時・担当を変更': 'Change date/time / rep',
+  'モ変・先変の対応': 'Reschedule (ours / theirs)',
+  新しい日程を入れる: 'Set the new date',
+  'モ変・先変': 'Reschedules',
   '日時・担当営業': 'Date/time & rep',
   '日時・担当営業の変更': 'Change date/time & rep',
   '。同じアポのまま日時を移します（新しいアポは作りません）。':

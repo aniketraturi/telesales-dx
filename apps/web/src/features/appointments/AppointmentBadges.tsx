@@ -2,6 +2,9 @@ import {
   AppointmentStatus,
   ChangeRequestStatus,
   DayBeforeResult,
+  type FollowUpDto,
+  followUpLabel,
+  FollowUpState,
   MeetingFormat,
 } from '@telesales/shared';
 import { Building2, MoreHorizontal, Phone, Video } from 'lucide-react';
@@ -18,6 +21,7 @@ const STATUS_TONE: Record<AppointmentStatus, StatusTone> = {
   [AppointmentStatus.Scheduled]: 'info',
   [AppointmentStatus.Completed]: 'success',
   [AppointmentStatus.Cancelled]: 'neutral',
+  [AppointmentStatus.OnHold]: 'warning',
 };
 
 export function AppointmentStatusBadge({ status }: { status: AppointmentStatus }) {
@@ -68,6 +72,22 @@ export function ChangeRequestBadge({ status }: { status: ChangeRequestStatus }) 
   return (
     <StatusLabel tone={REQUEST_TONE[status]} secondary>
       変更依頼：{ja.changeRequestStatus[status]}
+    </StatusLabel>
+  );
+}
+
+const FOLLOW_UP_TONE: Record<FollowUpState, StatusTone> = {
+  [FollowUpState.Pending]: 'warning',
+  [FollowUpState.OnHold]: 'danger',
+  [FollowUpState.Done]: 'success',
+  [FollowUpState.Kept]: 'success',
+};
+
+/** 変更の対応 (12/9): 「モ変予定」「先変調整待ち」「モ変済み」… */
+export function FollowUpBadge({ followUp }: { followUp: Pick<FollowUpDto, 'state' | 'reason'> }) {
+  return (
+    <StatusLabel tone={FOLLOW_UP_TONE[followUp.state]} secondary>
+      {followUpLabel(followUp)}
     </StatusLabel>
   );
 }

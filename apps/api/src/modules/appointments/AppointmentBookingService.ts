@@ -8,7 +8,11 @@ import {
   AppointmentStatus,
   type CancelAppointmentRequest,
   type CreateAppointmentCommand,
+  type FollowUpCommand,
+  followUpLabel,
+  FollowUpState,
   formatJstDateTime,
+  isTelemaSource,
   MeetingFormat,
   NoticeCode,
   phoneDigitsOf,
@@ -409,7 +413,11 @@ export class AppointmentBookingService {
     return this.queries.detail(actor, id);
   }
 
-  /** Moves the same appointment (time and/or rep). Reason: our side / customer side (spec §7). */
+  /**
+   * Moves the same appointment (time and/or rep). Reason: our side / customer side (spec §7).
+   * It also gives a 調整待ち appointment its new date (12/9), puts it back on the calendar, and
+   * marks 変更の対応 as モ変済み / 先変済み. Any open change request of the appointment is done.
+   */
   async reschedule(
     actor: Actor,
     id: string,
@@ -424,7 +432,10 @@ export class AppointmentBookingService {
     }
     const startsAt = new Date(command.startsAt);
     const endsAt = new Date(command.endsAt);
+    const onHold = row.status === AppointmentStatus.OnHold;
+    // 調整待ち may come back to the very date it had (12/9: 当初の日程で調整できた).
     if (
+      !onHold &&
       startsAt.getTime() === row.startsAt.getTime() &&
       endsAt.getTime() === row.endsAt.getTime() &&
       command.salesRepId === row.salesRepId
@@ -434,6 +445,9 @@ export class AppointmentBookingService {
     await this.assertSalesRep(command.salesRepId);
     const repChanged = command.salesRepId !== row.salesRepId;
     const before = snapshot(row);
+    const openRequests = row.changeRequests.filter(
+      (request) => request.status === 'REQUESTED' || request.status === 'IN_PROGRESS',
+    );
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -454,11 +468,20 @@ export class AppointmentBookingService {
           throw new SlotUnavailableError(check.problems);
         }
         const result = await tx.appointment.updateMany({
-          where: { id, version: command.expectedVersion, status: AppointmentStatus.Scheduled },
+          where: {
+            id,
+            version: command.expectedVersion,
+            status: { in: [AppointmentStatus.Scheduled, AppointmentStatus.OnHold] },
+          },
           data: {
             startsAt,
             endsAt,
             salesRepId: command.salesRepId,
+            status: AppointmentStatus.Scheduled,
+            followUpState: FollowUpState.Done,
+            followUpReason: command.reason,
+            followUpSince: new Date(),
+            followUpById: actor.id,
             version: { increment: 1 },
             // A new time needs a new day-before check; a new rep needs to confirm again.
             dayBeforeResult: null,
@@ -471,9 +494,10 @@ export class AppointmentBookingService {
           throw new VersionConflictError();
         }
         await this.dropCandidates(tx, id);
+        // A 調整待ち plan was taken off the calendar; it comes back with the new date.
         await tx.schedulePlan.updateMany({
           where: { appointmentId: id },
-          data: { startsAt, endsAt, ownerId: command.salesRepId },
+          data: { startsAt, endsAt, ownerId: command.salesRepId, deletedAt: null },
         });
         const newRep = await tx.user.findUniqueOrThrow({
           where: { id: command.salesRepId },
@@ -488,16 +512,11 @@ export class AppointmentBookingService {
             after: snapshot({ startsAt, endsAt, salesRep: newRep }),
           },
         });
-        if (command.changeRequestId) {
-          await tx.changeRequest.updateMany({
-            where: {
-              id: command.changeRequestId,
-              appointmentId: id,
-              status: { in: ['REQUESTED', 'IN_PROGRESS'] },
-            },
-            data: { status: 'DONE', doneAt: new Date(), handlerId: actor.id },
-          });
-        }
+        // Whichever screen it was moved from (12/9: the calendar did not close the request).
+        await tx.changeRequest.updateMany({
+          where: { appointmentId: id, status: { in: ['REQUESTED', 'IN_PROGRESS'] } },
+          data: { status: 'DONE', doneAt: new Date(), handlerId: actor.id },
+        });
         await this.guard.releaseFor(tx, actor.id, command.salesRepId);
       });
     } catch (error) {
@@ -527,15 +546,160 @@ export class AppointmentBookingService {
         BOOKER: [row.bookedById],
       },
     });
-    if (command.changeRequestId) {
-      const request = row.changeRequests.find(
-        (candidate) => candidate.id === command.changeRequestId,
-      );
-      if (request) {
-        await this.notifyRequesterDone(actor, detail, request.requestedById);
-      }
+    for (const requesterId of new Set(openRequests.map((request) => request.requestedById))) {
+      await this.notifyRequesterDone(actor, detail, requesterId);
+    }
+    // All telemarketers share where every change of their appointments stands (12/9); the rep
+    // already has N6. A rep moving their own appointment is not news for telemarketing.
+    if (isTelemaSource(row.source)) {
+      await this.notifyFollowUp(actor, detail, {
+        title: `【${reasonLabel}済み】${detail.company.name}：${formatJstDateTime(new Date(detail.startsAt))} に変更しました`,
+        toRep: false,
+      });
     }
     return detail;
+  }
+
+  /**
+   * 変更の対応 (12/9) when the change is not made on the spot:
+   * - PENDING (モ変予定 / 先変予定): the date stays on the calendar, with a mark.
+   * - ON_HOLD (調整待ち): the original date is given up. The plan leaves the calendar so the rep
+   *   does not go, the slot is free for others, and it is not counted until a new date is set.
+   * - KEPT (元の日程で確定): it stays on the original date after all.
+   * A new date is set with the reschedule, which marks it 済み.
+   */
+  async setFollowUp(
+    actor: Actor,
+    id: string,
+    command: FollowUpCommand,
+  ): Promise<AppointmentDetail> {
+    const row = await this.queries.loadRow(id);
+    if (!this.policy.abilitiesFor(actor, factsOf(row)).followUp) {
+      throw new ForbiddenError();
+    }
+    if (row.version !== command.expectedVersion) {
+      throw new VersionConflictError();
+    }
+    const reason = command.reason ?? row.followUpReason;
+    if (!reason) {
+      throw new ValidationError({ reason: ['required'] });
+    }
+    if (command.state === FollowUpState.Kept && row.followUpState !== FollowUpState.Pending) {
+      throw new InvalidStateError({ reason: 'not_pending' });
+    }
+    const hold = command.state === FollowUpState.OnHold;
+    const now = new Date();
+    const before = {
+      status: row.status,
+      followUpState: row.followUpState,
+      followUpReason: row.followUpReason,
+      ...snapshot(row),
+    };
+    const after = {
+      status: hold ? AppointmentStatus.OnHold : row.status,
+      followUpState: command.state,
+      followUpReason: reason,
+      note: command.note ?? null,
+    };
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.appointment.updateMany({
+        where: { id, version: command.expectedVersion, status: AppointmentStatus.Scheduled },
+        data: {
+          followUpState: command.state,
+          followUpReason: reason,
+          followUpSince: now,
+          followUpById: actor.id,
+          followUpNote: command.note ?? null,
+          version: { increment: 1 },
+          ...(hold
+            ? {
+                status: AppointmentStatus.OnHold,
+                // The new date needs its own day-before check.
+                dayBeforeResult: null,
+                dayBeforeCheckedById: null,
+                dayBeforeCheckedAt: null,
+              }
+            : {}),
+        },
+      });
+      if (result.count === 0) {
+        throw new VersionConflictError();
+      }
+      if (hold) {
+        await this.dropCandidates(tx, id);
+        await tx.schedulePlan.updateMany({
+          where: { appointmentId: id },
+          data: { deletedAt: now },
+        });
+      }
+      if (command.state === FollowUpState.Kept) {
+        // Nothing to move: a request from sales is answered by keeping the date.
+        await tx.changeRequest.updateMany({
+          where: { appointmentId: id, status: { in: ['REQUESTED', 'IN_PROGRESS'] } },
+          data: { status: 'DONE', doneAt: now, handlerId: actor.id },
+        });
+      }
+      await tx.appointmentChange.create({
+        data: { appointmentId: id, changedById: actor.id, reason, before, after },
+      });
+    });
+    await this.audit.record({
+      action: AuditAction.AppointmentFollowUp,
+      actorUserId: actor.id,
+      targetType: 'appointment',
+      targetId: id,
+      before,
+      after,
+    });
+    const detail = await this.queries.detail(actor, id);
+    if (command.state === FollowUpState.Kept) {
+      const requesters = row.changeRequests
+        .filter((request) => request.status === 'REQUESTED' || request.status === 'IN_PROGRESS')
+        .map((request) => request.requestedById);
+      for (const requesterId of new Set(requesters)) {
+        await this.notifyRequesterDone(actor, detail, requesterId);
+      }
+    }
+    const label = followUpLabel({ state: command.state, reason });
+    const when = formatJstDateTime(row.startsAt);
+    const title = hold
+      ? `【${label}】${detail.company.name}：${when} の予定はなくなりました（日程は調整中）`
+      : command.state === FollowUpState.Kept
+        ? `【${label}】${detail.company.name}：${when} のままです`
+        : `【${label}】${detail.company.name}：${when}（あとで日程を変更します）`;
+    // The rep is told on screen and by e-mail (N23), so nobody visits by mistake.
+    await this.notifyFollowUp(actor, detail, {
+      title,
+      body: command.note ?? undefined,
+      toRep: true,
+    });
+    return detail;
+  }
+
+  /**
+   * N21: every change of 変更の対応 goes to all telemarketers on screen (12/9). N23: the rep,
+   * if asked, on screen and by e-mail — a notice of its own so the rep's mail is switched
+   * separately from the telemarketers' in 管理 → 通知の宛先.
+   */
+  private async notifyFollowUp(
+    actor: Actor,
+    detail: AppointmentDetail,
+    notice: { title: string; body?: string; toRep: boolean },
+  ): Promise<void> {
+    const event = {
+      title: notice.title,
+      body: notice.body,
+      linkPath: `/appointments/${detail.id}`,
+      actorId: actor.id,
+    };
+    await this.notifications.notify({ code: NoticeCode.FollowUpChanged, ...event });
+    if (notice.toRep) {
+      await this.notifications.notify({
+        code: NoticeCode.FollowUpToRep,
+        ...event,
+        context: { ASSIGNED_REP: [detail.salesRep.id] },
+      });
+    }
   }
 
   /**
@@ -553,7 +717,12 @@ export class AppointmentBookingService {
     }
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.appointment.updateMany({
-        where: { id, version: command.expectedVersion, status: AppointmentStatus.Scheduled },
+        where: {
+          id,
+          version: command.expectedVersion,
+          // 調整待ち that could not be set again is cancelled too (12/9).
+          status: { in: [AppointmentStatus.Scheduled, AppointmentStatus.OnHold] },
+        },
         data: {
           status: AppointmentStatus.Cancelled,
           cancelledAt: new Date(),

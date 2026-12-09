@@ -20,6 +20,7 @@ export const paths = {
     `/appointments/${id}/mail/${kind}`,
   dayBefore: '/appointments/day-before',
   changeRequests: '/appointments/change-requests',
+  followUps: '/appointments/follow-ups',
   nextActions: '/appointments/next-actions',
   telema: '/telema',
   telemaShifts: '/telema/shifts',

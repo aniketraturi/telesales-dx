@@ -31,6 +31,7 @@ import { summarize } from './filterSummary';
 import {
   AppointmentStatusBadge,
   ChangeRequestBadge,
+  FollowUpBadge,
   ConfirmedBadge,
   FormatBadge,
 } from './AppointmentBadges';
@@ -223,6 +224,7 @@ export function AppointmentListPage() {
                           {item.openChangeRequest && (
                             <ChangeRequestBadge status={item.openChangeRequest} />
                           )}
+                          {item.followUp && <FollowUpBadge followUp={item.followUp} />}
                         </span>
                         <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
                           <span className="flex gap-1">
@@ -298,6 +300,7 @@ export function AppointmentListPage() {
                               {item.openChangeRequest && (
                                 <ChangeRequestBadge status={item.openChangeRequest} />
                               )}
+                              {item.followUp && <FollowUpBadge followUp={item.followUp} />}
                             </div>
                           </Td>
                         </tr>

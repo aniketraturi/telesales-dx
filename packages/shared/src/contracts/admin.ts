@@ -200,7 +200,7 @@ export interface AuditLogResponse {
 }
 
 /** Scheduled jobs an admin can run by hand on the test environment (Q-11). */
-export const RUNNABLE_JOBS = ['N4', 'N19', 'N3', 'N12', 'N15'] as const;
+export const RUNNABLE_JOBS = ['N4', 'N19', 'N3', 'N12', 'N15', 'N22'] as const;
 export type RunnableJob = (typeof RUNNABLE_JOBS)[number];
 
 export interface JobRunResponse {

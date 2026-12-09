@@ -1,4 +1,5 @@
 import {
+  followUpLabel,
   jstDate,
   planLabel,
   jstMinutesOfDay,
@@ -79,6 +80,15 @@ export const EVENT_STYLE: Record<
   },
 };
 
+/**
+ * The calendar name of a plan. An appointment with 変更の対応 carries its mark (12/9), e.g.
+ * 「○○株式会社 ＊モ変予定」, set and cleared by the app instead of typed into the name.
+ */
+export function eventTitle(plan: PlanDto): string {
+  const followUp = plan.appointment?.followUp;
+  return followUp ? `${planLabel(plan)} ＊${followUpLabel(followUp)}` : planLabel(plan);
+}
+
 export function buildEvents(data: ScheduleResponse): CalendarEvent[] {
   const events: CalendarEvent[] = [];
   for (const plan of data.plans) {
@@ -98,7 +108,7 @@ export function buildEvents(data: ScheduleResponse): CalendarEvent[] {
       startsAt: plan.startsAt,
       endsAt: plan.endsAt,
       allDay: plan.allDay,
-      title: planLabel(plan),
+      title: eventTitle(plan),
       plan,
     });
     for (const attendee of plan.attendees) {
@@ -110,7 +120,7 @@ export function buildEvents(data: ScheduleResponse): CalendarEvent[] {
         startsAt: plan.startsAt,
         endsAt: plan.endsAt,
         allDay: plan.allDay,
-        title: `${planLabel(plan)}（${plan.owner.name}）`,
+        title: `${eventTitle(plan)}（${plan.owner.name}）`,
         plan,
       });
     }

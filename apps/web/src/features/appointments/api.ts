@@ -9,6 +9,8 @@ import type {
   CreateAppointmentRequest,
   DayBeforeCheckRequest,
   DayBeforeListResponse,
+  FollowUpListItem,
+  FollowUpRequest,
   NextActionDto,
   EmailDraftDto,
   MeetingResultRequest,
@@ -29,6 +31,7 @@ export const appointmentKeys = {
   detail: (id: string) => ['appointments', 'detail', id] as const,
   dayBefore: (date?: string) => ['appointments', 'day-before', date ?? 'today'] as const,
   changeRequests: (open: boolean) => ['appointments', 'change-requests', open] as const,
+  followUps: ['appointments', 'follow-ups'] as const,
 };
 
 export function useAppointments(query: AppointmentListQuery) {
@@ -61,6 +64,14 @@ export function useChangeRequests(open: boolean) {
     queryKey: appointmentKeys.changeRequests(open),
     queryFn: ({ signal }) =>
       apiClient.get<ChangeRequestListItem[]>(`/change-requests${toQuery({ open })}`, signal),
+  });
+}
+
+/** 変更の対応 (12/9): モ変・先変 予定 and 調整待ち still open. */
+export function useFollowUps() {
+  return useQuery({
+    queryKey: appointmentKeys.followUps,
+    queryFn: ({ signal }) => apiClient.get<FollowUpListItem[]>('/appointments/follow-ups', signal),
   });
 }
 
@@ -98,6 +109,11 @@ export const useUpdateAppointment = (id: string) =>
 export const useReschedule = (id: string) =>
   useAppointmentMutation((request: RescheduleRequest) =>
     apiClient.post<AppointmentDetail>(`/appointments/${id}/reschedule`, request),
+  );
+
+export const useFollowUp = (id: string) =>
+  useAppointmentMutation((request: FollowUpRequest) =>
+    apiClient.post<AppointmentDetail>(`/appointments/${id}/follow-up`, request),
   );
 
 export const useCancelAppointment = (id: string) =>

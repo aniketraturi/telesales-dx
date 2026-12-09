@@ -66,7 +66,7 @@ function runSummary(result: JobRunResponse): string {
 }
 
 /** Notices that run at a set time (spec §6 定時処理). */
-const SCHEDULED = new Set(['N3', 'N4', 'N12', 'N15', 'N19']);
+const SCHEDULED = new Set(['N3', 'N4', 'N12', 'N15', 'N19', 'N22']);
 const KIND_LABEL: Record<RecipientKind, string> = {
   CONTEXT: 'その件の関係者',
   USER: '人',
@@ -100,6 +100,9 @@ const WHEN: Record<string, string> = {
   N17: '架電リストを取り込んだとき',
   N18: 'コメントが付いたとき',
   N19: '毎日決まった時刻に、その日のアポ取得一覧',
+  N21: 'モ変・先変を「予定」「調整待ち」「済み」「元の日程で確定」にしたとき（テレマ向け）',
+  N22: '決まった時刻に、調整待ちが3・5・10日たっても日程が決まっていないとき',
+  N23: 'モ変・先変を「予定」「調整待ち」「元の日程で確定」にしたとき（担当営業へ。済みはN6で届く）',
 };
 
 type Filter = 'all' | 'on' | 'off' | 'mail';

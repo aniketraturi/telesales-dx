@@ -59,6 +59,7 @@ export const ja = {
     [AppointmentStatus.Scheduled]: '予定',
     [AppointmentStatus.Completed]: '結果入力済み',
     [AppointmentStatus.Cancelled]: '取り消し',
+    [AppointmentStatus.OnHold]: '調整待ち',
   },
   source: {
     [AppointmentSource.CallStatus]: '新規リスト',

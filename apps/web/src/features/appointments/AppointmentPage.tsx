@@ -1,5 +1,6 @@
 import {
   DayBeforeResult,
+  followUpLabel,
   jstDate,
   meetingFormatLabel,
   OptionCategory,
@@ -7,6 +8,7 @@ import {
 } from '@telesales/shared';
 import {
   CalendarClock,
+  CalendarSync,
   FileText,
   Mail,
   MessageSquareWarning,
@@ -43,14 +45,15 @@ import {
   ChangeRequestBadge,
   ConfirmedBadge,
   DayBeforeBadge,
+  FollowUpBadge,
   FormatBadge,
 } from './AppointmentBadges';
 import {
   CancelDialog,
+  ChangeFlow,
   ChangeRequestDialog,
   EditDetailsDialog,
   MeetingUrlForm,
-  RescheduleDialog,
 } from './AppointmentDialogs';
 import { PreparationSection } from './PreparationSection';
 import { ResultSection } from './ResultSection';
@@ -59,7 +62,7 @@ import { BackBar, BackLink } from '@/components/ui/BackLink';
 import { ExternalLink } from '@/components/ui/ExternalLink';
 import { AddressWithMaps } from '@/components/maps/MapLinks';
 
-type OpenDialog = 'reschedule' | 'cancel' | 'request' | 'edit' | null;
+type OpenDialog = 'change' | 'cancel' | 'request' | 'edit' | null;
 
 /**
  * The appointment page (spec §1, §2-2): details, handover notes, preparation, meeting
@@ -144,13 +147,22 @@ export function AppointmentPage() {
                       変更依頼を出す
                     </Button>
                   )}
-                  {abilities.reschedule && (
+                  {/* 12/9: date and rep are changed only through モ変・先変 (担当だけでもモ変). */}
+                  {abilities.followUp && (
                     <Button
                       variant="secondary"
-                      icon={<CalendarClock className="size-4" aria-hidden="true" />}
-                      onClick={() => setDialog('reschedule')}
+                      icon={<CalendarSync className="size-4" aria-hidden="true" />}
+                      onClick={() => setDialog('change')}
                     >
-                      日時・担当を変更
+                      モ変・先変の対応
+                    </Button>
+                  )}
+                  {abilities.reschedule && appointment.status === 'ON_HOLD' && (
+                    <Button
+                      icon={<CalendarClock className="size-4" aria-hidden="true" />}
+                      onClick={() => setDialog('change')}
+                    >
+                      新しい日程を入れる
                     </Button>
                   )}
                   {abilities.editDetails && (
@@ -197,6 +209,7 @@ export function AppointmentPage() {
                   <DayBeforeBadge result={appointment.dayBeforeResult} />
                 )}
                 {openRequest && <ChangeRequestBadge status={openRequest.status} />}
+                {appointment.followUp && <FollowUpBadge followUp={appointment.followUp} />}
               </div>
             </PageHeader>
 
@@ -275,6 +288,42 @@ export function AppointmentPage() {
                     </Alert>
                   );
                 })()}
+              {appointment.followUp &&
+                (appointment.followUp.state === 'PENDING' ||
+                  appointment.followUp.state === 'ON_HOLD') && (
+                  <Alert
+                    tone={appointment.followUp.state === 'ON_HOLD' ? 'error' : 'warning'}
+                    action={
+                      appointment.followUp.state === 'ON_HOLD'
+                        ? abilities.reschedule && (
+                            <Button size="sm" onClick={() => setDialog('change')}>
+                              新しい日程を入れる
+                            </Button>
+                          )
+                        : abilities.followUp && (
+                            <Button size="sm" onClick={() => setDialog('change')}>
+                              対応する
+                            </Button>
+                          )
+                    }
+                  >
+                    <p className="font-bold">
+                      {followUpLabel(appointment.followUp)}
+                      {appointment.followUp.since &&
+                        `（${formatDateTime(appointment.followUp.since)}・${appointment.followUp.by?.name ?? ''}）`}
+                    </p>
+                    <p>
+                      {appointment.followUp.state === 'ON_HOLD'
+                        ? '元の日程は取り消し済みで、カレンダーには出ていません。日程が決まったら「新しい日程を入れる」、調整できなければ「取り消し」にしてください。'
+                        : 'あとで日程を変更する予定です。変更したら「済み」に、元の日程のままなら「元の日程のままで確定する」にしてください。'}
+                    </p>
+                    {appointment.followUp.note && (
+                      <p className="mt-1 whitespace-pre-wrap text-ink-sub">
+                        {appointment.followUp.note}
+                      </p>
+                    )}
+                  </Alert>
+                )}
               {mailSaved && !sent && (
                 <Alert tone="success">メール（N1）を下書きとして保存しました。</Alert>
               )}
@@ -528,8 +577,8 @@ export function AppointmentPage() {
               </div>
             </div>
 
-            {dialog === 'reschedule' && (
-              <RescheduleDialog
+            {dialog === 'change' && (
+              <ChangeFlow
                 appointment={appointment}
                 changeRequestId={openRequest?.id}
                 onClose={() => setDialog(null)}
