@@ -45,6 +45,8 @@ export interface HomeSummaryResponse {
   unconfirmedAppointments: number;
   missingResults: number;
   openChangeRequests: number;
+  /** 変更の対応 (12/9): モ変・先変 予定 and 調整待ち still open. */
+  openFollowUps: number;
   dayBeforePending: number;
   dayBeforeDate: string;
   newCallLists: number;

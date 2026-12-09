@@ -9,6 +9,8 @@ import {
   AppointmentStatus,
   type ChangeRequestListItem,
   type DayBeforeListResponse,
+  type FollowUpListItem,
+  FollowUpState,
   fromJst,
   jstDate,
   type Page,
@@ -171,6 +173,31 @@ export class AppointmentQueryService {
         assignee: userRef(assigneeOf.get(row.id) ?? null),
       })),
     };
+  }
+
+  /**
+   * 変更の対応 (12/9): モ変・先変 still open — 予定 (the date stays) and 調整待ち (no date),
+   * oldest first, so the ones waiting longest are at the top.
+   */
+  async followUps(): Promise<FollowUpListItem[]> {
+    const rows = await this.prisma.appointment.findMany({
+      where: {
+        OR: [
+          { followUpState: FollowUpState.Pending, status: AppointmentStatus.Scheduled },
+          { followUpState: FollowUpState.OnHold, status: AppointmentStatus.OnHold },
+        ],
+      },
+      include: appointmentListInclude,
+      orderBy: [{ followUpSince: 'asc' }, { id: 'asc' }],
+      take: 500,
+    });
+    const now = this.clock.now().getTime();
+    return rows.flatMap((row) => {
+      const item = toListItem(row);
+      if (!item.followUp) return [];
+      const since = row.followUpSince?.getTime() ?? now;
+      return [{ ...item, followUp: item.followUp, days: Math.floor((now - since) / 86_400_000) }];
+    });
   }
 
   async changeRequests(openOnly: boolean): Promise<ChangeRequestListItem[]> {

@@ -48,6 +48,8 @@ const KINDS: Record<string, NoticeKind> = {
   N17: { label: '架電リスト', icon: ListPlus, tone: 'calls' },
   N18: { label: 'コメント', icon: MessageSquare, tone: 'schedule' },
   N19: { label: 'アポ取得一覧', icon: FileSpreadsheet, tone: 'neutral' },
+  N21: { label: 'モ変・先変', icon: CalendarClock, tone: 'warning' },
+  N22: { label: '調整待ち', icon: Clock, tone: 'danger' },
 };
 
 const FALLBACK: NoticeKind = { label: 'お知らせ', icon: Bell, tone: 'neutral' };
@@ -129,7 +131,7 @@ export const NOTICE_CATEGORIES: NoticeCategory[] = [
     label: '変更依頼',
     tone: 'warning',
     icon: MessageSquareWarning,
-    codes: ['N7', 'N13'],
+    codes: ['N7', 'N13', 'N21', 'N22'],
   },
   {
     key: 'schedule',

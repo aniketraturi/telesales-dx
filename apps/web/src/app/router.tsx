@@ -17,6 +17,7 @@ import { AppointmentListPage } from '@/features/appointments/AppointmentListPage
 import { AppointmentPage } from '@/features/appointments/AppointmentPage';
 import { AppointmentsLayout } from '@/features/appointments/AppointmentsLayout';
 import { ChangeRequestsPage } from '@/features/appointments/ChangeRequestsPage';
+import { FollowUpsPage } from '@/features/appointments/FollowUpsPage';
 import { DayBeforePage } from '@/features/appointments/DayBeforePage';
 import { MailPage } from '@/features/appointments/MailPage';
 import { NextActionsPage } from '@/features/appointments/NextActionsPage';
@@ -131,6 +132,7 @@ export const routes: RouteObject[] = [
           { index: true, element: <AppointmentListPage /> },
           { path: 'day-before', element: <DayBeforePage /> },
           { path: 'change-requests', element: <ChangeRequestsPage /> },
+          { path: 'follow-ups', element: <FollowUpsPage /> },
           {
             path: 'next-actions',
             element: guard(

@@ -66,7 +66,11 @@ export class AccessPolicy {
    * Sales-booked appointments are changed by sales. Admins can do both.
    */
   canReschedule(actor: Actor, appointment: AppointmentFacts): boolean {
-    if (appointment.status !== AppointmentStatus.Scheduled) {
+    // 調整待ち (12/9) gets its new date the same way.
+    if (
+      appointment.status !== AppointmentStatus.Scheduled &&
+      appointment.status !== AppointmentStatus.OnHold
+    ) {
       return false;
     }
     return this.canManage(actor, appointment.source);
@@ -88,6 +92,7 @@ export class AccessPolicy {
   abilitiesFor(actor: Actor, appointment: AppointmentFacts): AppointmentAbilities {
     const scheduled = appointment.status === AppointmentStatus.Scheduled;
     const cancelled = appointment.status === AppointmentStatus.Cancelled;
+    const onHold = appointment.status === AppointmentStatus.OnHold;
     const work = this.canWorkOnAppointment(actor, appointment);
     const manage = this.canManage(actor, appointment.source);
     const telema = isTelemaSource(appointment.source);
@@ -101,13 +106,15 @@ export class AccessPolicy {
         scheduled &&
         !appointment.hasOpenChangeRequest &&
         (actor.can(Permission.SendChangeRequests) || this.isAdmin(actor)),
-      reschedule: manage && scheduled,
-      cancel: manage && scheduled,
+      reschedule: manage && (scheduled || onHold),
+      // 変更の対応 (12/9): 予定 / 調整待ち / 元の日程で確定 while it still has its date.
+      followUp: manage && scheduled,
+      cancel: manage && (scheduled || onHold),
       rebook: manage && cancelled,
       editDetails: manage && !cancelled,
       dayBeforeCheck: telema && scheduled && actor.can(Permission.WriteDayBeforeChecks),
       // A rep's own appointment needs no 営業さんへの伝達事項 mail (request 11/17).
-      sendBookingMail: manage && !cancelled && telema,
+      sendBookingMail: manage && !cancelled && !onHold && telema,
       comment: actor.can(Permission.WriteComments),
     };
   }

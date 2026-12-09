@@ -3,6 +3,7 @@ import {
   AppointmentSource,
   type ChangeReason,
   ChangeReason as Reason,
+  followUpLabel,
   jstDate,
   jstTime,
 } from '@telesales/shared';
@@ -36,6 +37,7 @@ import {
 } from './AppointmentFields';
 import {
   useCancelAppointment,
+  useFollowUp,
   useMeetingUrl,
   useReschedule,
   useRequestChange,
@@ -62,12 +64,16 @@ function ErrorWithProblems({ error }: { error: unknown }) {
   );
 }
 
-/** Moves the same appointment (time and/or rep) with the reason モ変 / 先変 (spec §7). */
+/**
+ * Moves the same appointment (time and/or rep) with the reason モ変 / 先変 (spec §7).
+ * A 調整待ち appointment gets its new date here and comes back to the calendar (12/9).
+ */
 export function RescheduleDialog({
   appointment,
   onClose,
   changeRequestId,
-}: DialogProps & { changeRequestId?: string }) {
+  initialReason,
+}: DialogProps & { changeRequestId?: string; initialReason?: ChangeReason | null }) {
   const reschedule = useReschedule(appointment.id);
   const lock = useSlotLock();
   const start = new Date(appointment.startsAt);
@@ -78,7 +84,10 @@ export function RescheduleDialog({
     start: jstTime(start),
     end: jstTime(end),
   });
-  const [reason, setReason] = useState<ChangeReason | ''>('');
+  const onHold = appointment.status === 'ON_HOLD';
+  const [reason, setReason] = useState<ChangeReason | ''>(
+    initialReason ?? appointment.followUp?.reason ?? '',
+  );
 
   const close = () => {
     void lock.release();
@@ -98,7 +107,7 @@ export function RescheduleDialog({
         onSuccess: () => {
           lock.forget();
           onClose();
-          showDone('日時・担当を変更しました');
+          showDone(onHold ? '新しい日程を入れました' : '日時・担当を変更しました');
         },
       },
     );
@@ -108,7 +117,7 @@ export function RescheduleDialog({
       open
       onClose={close}
       size="xl"
-      title="日時・担当営業の変更"
+      title={onHold ? '新しい日程を入れる' : '日時・担当営業の変更'}
       footer={
         <>
           <Button variant="secondary" onClick={close}>
@@ -126,8 +135,10 @@ export function RescheduleDialog({
     >
       <div className="flex flex-col gap-4">
         <p className="text-sm text-ink-sub">
-          いま：{formatRange(appointment.startsAt, appointment.endsAt)}・{appointment.salesRep.name}
+          {onHold ? '元の日程' : 'いま'}：{formatRange(appointment.startsAt, appointment.endsAt)}・
+          {appointment.salesRep.name}
           。同じアポのまま日時を移します（新しいアポは作りません）。
+          {onHold && '元の日程に戻すこともできます。'}
         </p>
         {reschedule.isError && <ErrorWithProblems error={reschedule.error} />}
         <SlotPicker
@@ -162,8 +173,168 @@ export function RescheduleDialog({
           </div>
         </fieldset>
         <p className="text-xs text-ink-sub">
-          変更すると、予定表・前日確認・担当営業へのお知らせ（N6）に反映されます。
+          変更すると、予定表・前日確認・担当営業へのお知らせ（N6）に反映され、「
+          {reason ? followUpLabel({ state: 'DONE', reason }) : 'モ変済み／先変済み'}
+          」になります。
         </p>
+      </div>
+    </Dialog>
+  );
+}
+
+type FollowUpChoice = 'now' | 'PENDING' | 'ON_HOLD' | 'KEPT';
+
+/**
+ * 変更の対応 (12/9): モ変・先変 can be done on the spot or later. Later either keeps the date on
+ * the calendar (予定) or gives it up (調整待ち: off the calendar so the rep does not go).
+ * 「すぐ日程を変更する」 goes on to the date change, which makes it 済み.
+ */
+export function FollowUpDialog({
+  appointment,
+  onClose,
+  onRescheduleNow,
+}: DialogProps & { onRescheduleNow: (reason: ChangeReason) => void }) {
+  const followUp = useFollowUp(appointment.id);
+  const confirm = useConfirm();
+  const pending = appointment.followUp?.state === 'PENDING';
+  const [reason, setReason] = useState<ChangeReason | ''>(appointment.followUp?.reason ?? '');
+  const [choice, setChoice] = useState<FollowUpChoice | ''>('');
+  const [note, setNote] = useState(pending ? (appointment.followUp?.note ?? '') : '');
+  const when = formatRange(appointment.startsAt, appointment.endsAt);
+
+  const choices: { value: FollowUpChoice; label: string; description: string }[] = [
+    {
+      value: 'now',
+      label: 'すぐ日程を変更する',
+      description: '新しい日時が決まっている。このあと日時を選びます（「済み」になります）。',
+    },
+    {
+      value: 'PENDING',
+      label: 'あとで変更する（元の日程は残す）',
+      description:
+        '元の日程はまだ生きている。カレンダーに「予定」の印が付きます。元の日程のままになることもあります。',
+    },
+    {
+      value: 'ON_HOLD',
+      label: 'あとで調整する（元の日程は取り消す）',
+      description:
+        '元の日程はなくなった。カレンダーから外して営業の枠を空け、「調整待ち」で残します。3・5・10日後にテレマ全員へお知らせが届きます。',
+    },
+    ...(pending
+      ? [
+          {
+            value: 'KEPT' as const,
+            label: '元の日程のままで確定する',
+            description: '調整の結果、日程を変えずに済んだ。',
+          },
+        ]
+      : []),
+  ];
+
+  const submit = async () => {
+    if (!reason || !choice) return;
+    if (choice === 'now') {
+      onRescheduleNow(reason);
+      return;
+    }
+    if (choice === 'ON_HOLD') {
+      const ok = await confirm({
+        title: '元の日程を取り消して調整待ちにしますか？',
+        message: (
+          <>
+            <p>
+              {when} の予定をカレンダーから外し、担当営業の枠を空けます。担当営業（
+              {appointment.salesRep.name}さん）とテレマ全員にお知らせが届きます。
+            </p>
+            <p className="mt-2">
+              アポの内容は残ります。日程が決まったら「新しい日程を入れる」から戻せます。
+            </p>
+          </>
+        ),
+        confirmLabel: '調整待ちにする',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    followUp.mutate(
+      { expectedVersion: appointment.version, state: choice, reason, note },
+      {
+        onSuccess: () => {
+          onClose();
+          showDone(`「${followUpLabel({ state: choice, reason })}」にしました`);
+        },
+      },
+    );
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="モ変・先変の対応"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            キャンセル
+          </Button>
+          <Button
+            loading={followUp.isPending}
+            disabled={!reason || !choice}
+            variant={choice === 'ON_HOLD' ? 'danger' : 'primary'}
+            onClick={() => void submit()}
+          >
+            {choice === 'now' ? '日時の変更へ進む' : '保存する'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {followUp.isError && <Alert tone="error">{errorMessageOf(followUp.error)}</Alert>}
+        <p className="text-sm text-ink-sub">
+          {appointment.company.name}・{when}・{appointment.salesRep.name}
+          {appointment.followUp && `（いま：${followUpLabel(appointment.followUp)}）`}
+        </p>
+        <fieldset>
+          <legend className="mb-1 text-sm font-bold">理由</legend>
+          <div className="flex flex-wrap gap-x-6">
+            {[Reason.OurSide, Reason.CustomerSide].map((value) => (
+              <Checkbox
+                key={value}
+                type="radio"
+                name="follow-up-reason"
+                label={ja.changeReason[value]}
+                checked={reason === value}
+                onChange={() => setReason(value)}
+              />
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="mb-1 text-sm font-bold">いつ対応しますか</legend>
+          <div className="flex flex-col">
+            {choices.map((option) => (
+              <Checkbox
+                key={option.value}
+                type="radio"
+                name="follow-up-choice"
+                label={option.label}
+                description={option.description}
+                checked={choice === option.value}
+                onChange={() => setChoice(option.value)}
+              />
+            ))}
+          </div>
+        </fieldset>
+        {choice && choice !== 'now' && (
+          <FormField
+            label="メモ"
+            hint="例：先方から来週以降で再調整の連絡をもらう。12/15に架電する。"
+          >
+            {(c) => (
+              <Textarea {...c} rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+            )}
+          </FormField>
+        )}
       </div>
     </Dialog>
   );

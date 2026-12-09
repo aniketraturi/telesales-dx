@@ -57,6 +57,7 @@ model User {
   appointmentsBooked   Appointment[]            @relation("AppointmentBooker")
   dayBeforeChecks      Appointment[]            @relation("AppointmentDayBeforeChecker")
   appointmentsCancel   Appointment[]            @relation("AppointmentCanceller")
+  appointmentsFollowUp Appointment[]            @relation("AppointmentFollowUp")
   preparations         AppointmentPreparation[]
   meetingResults       MeetingResult[]
   comments             Comment[]
@@ -637,6 +638,18 @@ enum AppointmentStatus {
   SCHEDULED
   COMPLETED
   CANCELLED
+  /// 調整待ち (12/9): the date was given up and the new one is not set yet. Off the calendar,
+  /// the rep's slot is free, and it is not counted as a booked appointment.
+  ON_HOLD
+}
+
+/// 変更の対応 (12/9): where a モ変 / 先変 stands. PENDING keeps the date on the calendar;
+/// ON_HOLD goes with the status ON_HOLD; DONE was moved; KEPT stayed on the original date.
+enum FollowUpState {
+  PENDING
+  ON_HOLD
+  DONE
+  KEPT
 }
 
 enum AppointmentSource {
@@ -693,6 +706,13 @@ model Appointment {
   sourceFingerprint     String?           @unique @map("source_fingerprint") @db.Char(64)
   cancelledAt           DateTime?         @map("cancelled_at") @db.Timestamptz(6)
   cancelledById         String?           @map("cancelled_by_id") @db.Uuid
+  /// 変更の対応 (12/9): モ変予定 / 先変調整待ち / モ変済み …, shared by all telemarketers.
+  followUpState         FollowUpState?    @map("follow_up_state")
+  followUpReason        ChangeReason?     @map("follow_up_reason")
+  /// When the current state was set: the 3 / 5 / 10-day reminders count from here.
+  followUpSince         DateTime?         @map("follow_up_since") @db.Timestamptz(6)
+  followUpById          String?           @map("follow_up_by_id") @db.Uuid
+  followUpNote          String?           @map("follow_up_note") @db.VarChar(1000)
   /// Optimistic concurrency for edits from several screens
   version               Int               @default(1)
   createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -704,6 +724,7 @@ model Appointment {
   bookedBy            User                     @relation("AppointmentBooker", fields: [bookedById], references: [id])
   dayBeforeCheckedBy  User?                    @relation("AppointmentDayBeforeChecker", fields: [dayBeforeCheckedById], references: [id])
   cancelledBy         User?                    @relation("AppointmentCanceller", fields: [cancelledById], references: [id])
+  followUpBy          User?                    @relation("AppointmentFollowUp", fields: [followUpById], references: [id])
   originalAppointment Appointment?             @relation("Rebooking", fields: [originalAppointmentId], references: [id])
   rebookings          Appointment[]            @relation("Rebooking")
   sourceFiles         AppointmentSourceFile[]
@@ -721,6 +742,7 @@ model Appointment {
   @@index([bookedById, bookedAt])
   @@index([companyId])
   @@index([status, startsAt])
+  @@index([followUpState])
   @@map("appointments")
 }
 

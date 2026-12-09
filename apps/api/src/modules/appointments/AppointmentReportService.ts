@@ -85,7 +85,8 @@ export class AppointmentReportService {
       this.prisma.appointment.findMany({
         where: {
           bookedAt: { gte: fromJst(bookedFrom), lt: fromJst(addDays(bookedTo, 1)) },
-          status: { not: AppointmentStatus.Cancelled },
+          // 調整待ち is not counted until it has a date again (12/9).
+          status: { notIn: [AppointmentStatus.Cancelled, AppointmentStatus.OnHold] },
           ...(filter.bookedById ? { bookedById: filter.bookedById } : {}),
         },
         include: {

@@ -190,8 +190,22 @@ export class AppointmentWorkService {
     if (!this.policy.abilitiesFor(actor, factsOf(row)).requestChange) {
       throw new ForbiddenError();
     }
-    const request = await this.prisma.changeRequest.create({
-      data: { appointmentId: id, requestedById: actor.id, message },
+    const request = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.changeRequest.create({
+        data: { appointmentId: id, requestedById: actor.id, message },
+      });
+      // A request from sales makes it モ変予定 (12/9), also after an earlier change was done.
+      await tx.appointment.update({
+        where: { id },
+        data: {
+          followUpState: 'PENDING',
+          followUpReason: 'OUR_SIDE',
+          followUpSince: this.clock.now(),
+          followUpById: actor.id,
+          followUpNote: message.slice(0, 1000),
+        },
+      });
+      return created;
     });
     await this.audit.record({
       action: AuditAction.ChangeRequestUpdated,
@@ -242,6 +256,11 @@ export class AppointmentWorkService {
     if (result.count === 0) {
       throw new InvalidStateError({ reason: 'already_done' });
     }
+    // Done without moving the date: the モ変予定 stays on its date (12/9: 元の日程で確定).
+    await this.prisma.appointment.updateMany({
+      where: { id: request.appointmentId, followUpState: 'PENDING', status: 'SCHEDULED' },
+      data: { followUpState: 'KEPT', followUpSince: this.clock.now(), followUpById: actor.id },
+    });
     await this.notifications.notifyUsers([request.requestedById], {
       code: NoticeCode.ChangeRequested,
       title: '変更依頼に対応しました',
@@ -266,6 +285,22 @@ export class AppointmentWorkService {
     if (result.count === 0) {
       throw new InvalidStateError({ reason: 'already_taken' });
     }
+    // The モ変予定 the request made is taken back with it (12/9). Once a telemarketer has set
+    // 変更の対応 themselves, it is theirs and stays.
+    await this.prisma.appointment.updateMany({
+      where: {
+        id: request.appointmentId,
+        followUpState: 'PENDING',
+        followUpById: request.requestedById,
+      },
+      data: {
+        followUpState: null,
+        followUpReason: null,
+        followUpSince: null,
+        followUpById: null,
+        followUpNote: null,
+      },
+    });
     return this.changeRequestAudit(actor, requestId, request.status);
   }
 

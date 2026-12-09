@@ -6,6 +6,7 @@ import type {
   PlanStatus,
   TimeOffKind,
 } from '../enums.js';
+import type { FollowUpDto } from './appointments.js';
 import { dateString, instantString, optionalText, requiredText, type UserRef } from './common.js';
 
 export const scheduleQuerySchema = z.object({
@@ -115,6 +116,8 @@ export interface PlanDto {
     nearestStation: string | null;
     department: string | null;
     contactName: string | null;
+    /** 変更の対応 (12/9): shown next to the company, e.g. 「モ変予定」. */
+    followUp: Pick<FollowUpDto, 'state' | 'reason'> | null;
   } | null;
   canEdit: boolean;
   /** A tentative plan (or tentative appointment) this user may confirm. */

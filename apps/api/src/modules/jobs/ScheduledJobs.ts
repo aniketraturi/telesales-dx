@@ -3,12 +3,15 @@ import {
   AppointmentSource,
   AppointmentStatus,
   ChangeRequestStatus,
+  followUpLabel,
+  FollowUpState,
   formatSlashDate,
   fromJst,
   jstDate,
   jstMinutesOfDay,
   MeetingFormat,
   NoticeCode,
+  ON_HOLD_REMINDER_DAYS,
   OptionCategory,
   PlanStatus,
   type JobRunResponse,
@@ -89,6 +92,7 @@ export class ScheduledJobs {
       await this.runIfDue(NoticeCode.MeetingUrlMissing, () => this.remindMeetingUrls());
       await this.runIfDue(NoticeCode.DayBeforeMissing, () => this.remindDayBeforeChecks());
       await this.runIfDue(NoticeCode.TentativeExpired, () => this.remindExpiredTentatives());
+      await this.runIfDue(NoticeCode.OnHoldReminder, () => this.remindOnHold());
       await this.remindUntakenChangeRequests();
       await this.runMorningAllocation();
     } catch (error) {
@@ -116,6 +120,7 @@ export class ScheduledJobs {
       [NoticeCode.MeetingUrlMissing]: () => this.remindMeetingUrls(),
       [NoticeCode.DayBeforeMissing]: () => this.remindDayBeforeChecks(),
       [NoticeCode.TentativeExpired]: () => this.remindExpiredTentatives(),
+      [NoticeCode.OnHoldReminder]: () => this.remindOnHold(),
     };
     await jobs[code]();
     const since = { noticeCode: code, createdAt: { gte: started } };
@@ -336,6 +341,47 @@ export class ScheduledJobs {
         body: '確定するか、消してください。',
         linkPath: `/schedule?date=${jstDate(plan.endsAt)}`,
         dedupeKey: `N15:${key}`,
+      });
+    }
+  }
+
+  /**
+   * N22 (12/9) — 調整待ち still without a date 3, 5 and 10 days after it began, to all
+   * telemarketers. Runs on business days at the set time; a day that fell on a weekend or
+   * holiday is told on the next business day. Each step goes out once per 調整待ち.
+   */
+  async remindOnHold(): Promise<void> {
+    const now = this.clock.now();
+    const rows = await this.prisma.appointment.findMany({
+      where: {
+        status: AppointmentStatus.OnHold,
+        followUpState: FollowUpState.OnHold,
+        followUpSince: { not: null },
+      },
+      select: {
+        id: true,
+        startsAt: true,
+        followUpReason: true,
+        followUpSince: true,
+        company: { select: { name: true } },
+      },
+      orderBy: { followUpSince: 'asc' },
+    });
+    for (const row of rows) {
+      if (!row.followUpSince) continue;
+      const elapsed = Math.floor(
+        (fromJst(jstDate(now)).getTime() - fromJst(jstDate(row.followUpSince)).getTime()) /
+          86_400_000,
+      );
+      const step = [...ON_HOLD_REMINDER_DAYS].reverse().find((days) => elapsed >= days);
+      if (step === undefined) continue;
+      const label = followUpLabel({ state: FollowUpState.OnHold, reason: row.followUpReason });
+      await this.notifications.notify({
+        code: NoticeCode.OnHoldReminder,
+        title: `【${label}】${row.company.name}：${step}日たっても日程が決まっていません`,
+        body: `元の日程：${formatSlashDate(jstDate(row.startsAt))}。先方へ連絡して、日程を決めるか取り消してください。`,
+        linkPath: `/appointments/${row.id}`,
+        dedupeKey: `N22:${row.id}:${row.followUpSince.toISOString()}:${step}`,
       });
     }
   }

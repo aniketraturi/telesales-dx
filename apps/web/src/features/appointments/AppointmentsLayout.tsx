@@ -29,6 +29,12 @@ export function AppointmentsLayout() {
         ? summary.data?.openChangeRequests
         : undefined,
     },
+    // 変更の対応 (12/9): モ変・先変 予定 and 調整待ち, shared by all telemarketers.
+    {
+      to: paths.followUps,
+      label: 'モ変・先変',
+      count: telema ? summary.data?.openFollowUps || undefined : undefined,
+    },
     ...(permissions.includes(Permission.WorkOnAppointments)
       ? [
           {

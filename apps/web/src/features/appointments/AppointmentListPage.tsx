@@ -29,6 +29,7 @@ import { downloadReport, useAppointments } from './api';
 import {
   AppointmentStatusBadge,
   ChangeRequestBadge,
+  FollowUpBadge,
   ConfirmedBadge,
   FormatBadge,
 } from './AppointmentBadges';
@@ -218,6 +219,7 @@ export function AppointmentListPage() {
                             {item.openChangeRequest && (
                               <ChangeRequestBadge status={item.openChangeRequest} />
                             )}
+                            {item.followUp && <FollowUpBadge followUp={item.followUp} />}
                           </div>
                         </Td>
                       </tr>
