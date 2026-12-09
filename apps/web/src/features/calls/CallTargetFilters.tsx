@@ -7,10 +7,13 @@ import {
 } from '@telesales/shared';
 import { Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { Dialog } from '@/components/ui/Dialog';
 import { cn } from '@/components/ui/cn';
 import { PopoverPanel, usePopover } from '@/components/ui/Popover';
 import { Segmented } from '@/components/ui/Segmented';
+import { useIsPhone } from '@/lib/useMediaQuery';
 
 export type FilterField = CompanyFilterCondition['field'];
 
@@ -151,6 +154,7 @@ function rangeLabel(chip: FilterChip, control: Control): string {
 export function CallTargetFilters(props: CallTargetFiltersProps) {
   const { chips, onChips, choicesOf } = props;
   const [panelOpen, setPanelOpen] = useState(false);
+  const phone = useIsPhone();
   const chipOf = (field: FilterField) => chips.find((chip) => chip.field === field);
   /** Sets one field: nothing entered takes its tag away. */
   const setField = (field: FilterField, next: { value?: string; values?: string[] } | null) => {
@@ -182,6 +186,44 @@ export function CallTargetFilters(props: CallTargetFiltersProps) {
       </>
     );
   };
+
+  // Every item of 詳細検索: under the bar on wider screens, in a panel over the page on phones (12/9).
+  const fieldsPanel = (className?: string) => (
+    <div
+      className={cn(
+        'grid gap-x-8 gap-y-5 [grid-template-columns:repeat(auto-fit,minmax(min(21rem,100%),1fr))]',
+        className,
+      )}
+    >
+      {COLUMNS.map((column) => (
+        <fieldset
+          key={column.title}
+          className={cn('min-w-0', column.title === 'その他' && 'col-span-full')}
+        >
+          <legend className="mb-2 w-full border-b border-line pb-1 text-xs font-bold text-ink-sub">
+            {column.title}
+          </legend>
+          <div
+            className={
+              column.title === 'その他'
+                ? 'grid gap-x-8 gap-y-1.5 [grid-template-columns:repeat(auto-fit,minmax(min(21rem,100%),1fr))]'
+                : 'flex flex-col gap-1.5'
+            }
+          >
+            {column.fields.map((def) => (
+              <SearchRow
+                key={def.field}
+                def={def}
+                chip={chipOf(def.field)}
+                choices={choicesOf(def.field)}
+                onChange={(next) => setField(def.field, next)}
+              />
+            ))}
+          </div>
+        </fieldset>
+      ))}
+    </div>
+  );
 
   return (
     <section aria-label="絞り込み" className="border border-line bg-surface shadow-(--shadow-card)">
@@ -248,36 +290,16 @@ export function CallTargetFilters(props: CallTargetFiltersProps) {
         </div>
       </div>
 
-      {panelOpen && (
-        <div className="grid gap-x-8 gap-y-5 border-t border-line p-4 [grid-template-columns:repeat(auto-fit,minmax(min(21rem,100%),1fr))]">
-          {COLUMNS.map((column) => (
-            <fieldset
-              key={column.title}
-              className={cn('min-w-0', column.title === 'その他' && 'col-span-full')}
-            >
-              <legend className="mb-2 w-full border-b border-line pb-1 text-xs font-bold text-ink-sub">
-                {column.title}
-              </legend>
-              <div
-                className={
-                  column.title === 'その他'
-                    ? 'grid gap-x-8 gap-y-1.5 [grid-template-columns:repeat(auto-fit,minmax(min(21rem,100%),1fr))]'
-                    : 'flex flex-col gap-1.5'
-                }
-              >
-                {column.fields.map((def) => (
-                  <SearchRow
-                    key={def.field}
-                    def={def}
-                    chip={chipOf(def.field)}
-                    choices={choicesOf(def.field)}
-                    onChange={(next) => setField(def.field, next)}
-                  />
-                ))}
-              </div>
-            </fieldset>
-          ))}
-        </div>
+      {panelOpen && !phone && fieldsPanel('border-t border-line p-4')}
+      {phone && (
+        <Dialog
+          open={panelOpen}
+          onClose={() => setPanelOpen(false)}
+          title="詳細検索"
+          footer={<Button onClick={() => setPanelOpen(false)}>結果を見る</Button>}
+        >
+          {fieldsPanel()}
+        </Dialog>
       )}
 
       {chips.length > 0 && (

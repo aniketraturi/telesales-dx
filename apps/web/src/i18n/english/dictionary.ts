@@ -459,6 +459,7 @@ export const EXACT: Readonly<Record<string, string>> = {
   検索: 'Search',
   絞り込み: 'Filter',
   すべてのアポ: 'All appointments',
+  結果を見る: 'Show results',
   選ぶ: 'Choose',
   選択: 'Select',
   選択してください: 'Please select',

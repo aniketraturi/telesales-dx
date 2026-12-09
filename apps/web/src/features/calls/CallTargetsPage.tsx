@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { paths } from '@/app/paths';
 import { useViewState } from '@/lib/viewState';
+import { useIsPhone } from '@/lib/useMediaQuery';
 import { AreaPicker } from './AreaPicker';
 import { useCompanyFocus, useSalesPanel } from './SalesPanel';
 import { CalendarDays, X } from 'lucide-react';
@@ -103,9 +104,13 @@ export function CallTargetsPage() {
   // 架電用の一覧 (資料A, 11/18): every item in its own column, as telemarketing asked; the
   // grouped rows stay for everyone else. Telemarketers start with the 架電用 one.
   const me = useCurrentUser();
+  // Phones (12/9) start with まとめて, shown as cards; 架電用 is still one tap away.
+  const phone = useIsPhone();
   const [layout, setLayout] = useViewState<'sheet' | 'cards'>(
     'calls.layout',
-    me.roles.some((role) => role === Role.Telema || role === Role.TelemaLead) ? 'sheet' : 'cards',
+    !phone && me.roles.some((role) => role === Role.Telema || role === Role.TelemaLead)
+      ? 'sheet'
+      : 'cards',
   );
   const grades = useOptionList(OptionCategory.CallGrade);
   const customerTypes = useOptionList(OptionCategory.CustomerType);
@@ -422,40 +427,31 @@ export function CallTargetsPage() {
                     setPicked={selectable ? setPicked : undefined}
                   />
                 ) : (
-                  <Table stickyHeader>
-                    <thead>
-                      <tr>
-                        {selectable && (
-                          <Th className="w-0 pl-4">
-                            <input
-                              type="checkbox"
-                              className="check-input"
-                              aria-label="このページをすべて選ぶ"
-                              checked={data.items.every((item) => picked.has(item.id))}
-                              onChange={(event) =>
-                                setPicked((current) => {
-                                  const next = new Set(current);
-                                  for (const item of data.items) {
-                                    if (event.target.checked) next.add(item.id);
-                                    else next.delete(item.id);
-                                  }
-                                  return next;
-                                })
+                  <>
+                    {/* Phones (12/9): one card per company; the header's 「すべて選ぶ」 above. */}
+                    {selectable && (
+                      <label className="flex cursor-pointer items-center gap-2 border-b border-line px-4 py-2.5 text-sm md:hidden">
+                        <input
+                          type="checkbox"
+                          className="check-input"
+                          checked={data.items.every((item) => picked.has(item.id))}
+                          onChange={(event) =>
+                            setPicked((current) => {
+                              const next = new Set(current);
+                              for (const item of data.items) {
+                                if (event.target.checked) next.add(item.id);
+                                else next.delete(item.id);
                               }
-                            />
-                          </Th>
-                        )}
-                        <Th className={selectable ? undefined : 'pl-4'}>会社名</Th>
-                        <Th>エリア</Th>
-                        <Th className="max-md:hidden">業種・ランク・資本金</Th>
-                        <Th className="max-xl:hidden">リスト名</Th>
-                        <Th>最新の架電</Th>
-                        <Th className="pr-4">B次回架電日</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                              return next;
+                            })
+                          }
+                        />
+                        このページをすべて選ぶ
+                      </label>
+                    )}
+                    <ul className="divide-y divide-line md:hidden">
                       {data.items.map((company) => (
-                        <CompanyRow
+                        <CompanyCard
                           key={company.id}
                           company={company}
                           gradeLabel={grades.labelOf(company.lastCall?.grade)}
@@ -473,8 +469,63 @@ export function CallTargetsPage() {
                           }
                         />
                       ))}
-                    </tbody>
-                  </Table>
+                    </ul>
+                    <div className="max-md:hidden">
+                      <Table stickyHeader>
+                        <thead>
+                          <tr>
+                            {selectable && (
+                              <Th className="w-0 pl-4">
+                                <input
+                                  type="checkbox"
+                                  className="check-input"
+                                  aria-label="このページをすべて選ぶ"
+                                  checked={data.items.every((item) => picked.has(item.id))}
+                                  onChange={(event) =>
+                                    setPicked((current) => {
+                                      const next = new Set(current);
+                                      for (const item of data.items) {
+                                        if (event.target.checked) next.add(item.id);
+                                        else next.delete(item.id);
+                                      }
+                                      return next;
+                                    })
+                                  }
+                                />
+                              </Th>
+                            )}
+                            <Th className={selectable ? undefined : 'pl-4'}>会社名</Th>
+                            <Th>エリア</Th>
+                            <Th className="max-md:hidden">業種・ランク・資本金</Th>
+                            <Th className="max-xl:hidden">リスト名</Th>
+                            <Th>最新の架電</Th>
+                            <Th className="pr-4">B次回架電日</Th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.items.map((company) => (
+                            <CompanyRow
+                              key={company.id}
+                              company={company}
+                              gradeLabel={grades.labelOf(company.lastCall?.grade)}
+                              rankLabel={
+                                company.companyRank ? ranks.labelOf(company.companyRank) : null
+                              }
+                              picked={selectable ? picked.has(company.id) : undefined}
+                              onPick={(on) =>
+                                setPicked((current) => {
+                                  const next = new Set(current);
+                                  if (on) next.add(company.id);
+                                  else next.delete(company.id);
+                                  return next;
+                                })
+                              }
+                            />
+                          ))}
+                        </tbody>
+                      </Table>
+                    </div>
+                  </>
                 )}
                 <div className="border-t border-line">
                   <Pagination
@@ -616,33 +667,7 @@ function CompanyRow({
         )}
       </Td>
       <Td className="min-w-40">
-        {company.lastCall ? (
-          <div className="flex flex-col gap-0.5">
-            <GradeBadge grade={company.lastCall.grade} label={gradeLabel} />
-            <span className="text-xs text-ink-sub tabular-nums">
-              <span className="whitespace-nowrap">{formatDateTime(company.lastCall.calledAt)}</span>
-              ・{company.lastCall.telemarketer.name}
-            </span>
-            {company.lastCall.avoidUntil && (
-              <span
-                className={cn(
-                  'w-fit px-1.5 py-0.5 text-[11px] font-bold tabular-nums',
-                  company.lastCall.avoidUntil >= today
-                    ? 'bg-warning-soft text-warning-ink'
-                    : 'bg-column text-ink-sub',
-                )}
-              >
-                {company.lastCall.avoidUntil >= today
-                  ? `${formatDateKanji(company.lastCall.avoidUntil)}までは架電回避`
-                  : `${formatDateKanji(company.lastCall.avoidUntil)}まで架電回避（終了）`}
-              </span>
-            )}
-          </div>
-        ) : (
-          <span className="inline-block border border-dashed border-line-strong px-1.5 py-0.5 text-xs text-ink-sub">
-            未架電
-          </span>
-        )}
+        <LastCall company={company} gradeLabel={gradeLabel} today={today} />
       </Td>
       <Td className="pr-4 whitespace-nowrap tabular-nums">
         {company.nextCallDate &&
@@ -658,5 +683,143 @@ function CompanyRow({
           ))}
       </Td>
     </tr>
+  );
+}
+
+/** 最新の架電: the result, when and by whom, and 架電回避 (the table row and the phone card). */
+function LastCall({
+  company,
+  gradeLabel,
+  today,
+}: {
+  company: CompanyListItem;
+  gradeLabel: string;
+  today: string;
+}) {
+  return company.lastCall ? (
+    <div className="flex flex-col gap-0.5">
+      <GradeBadge grade={company.lastCall.grade} label={gradeLabel} />
+      <span className="text-xs text-ink-sub tabular-nums">
+        <span className="whitespace-nowrap">{formatDateTime(company.lastCall.calledAt)}</span>・
+        {company.lastCall.telemarketer.name}
+      </span>
+      {company.lastCall.avoidUntil && (
+        <span
+          className={cn(
+            'w-fit px-1.5 py-0.5 text-[11px] font-bold tabular-nums',
+            company.lastCall.avoidUntil >= today
+              ? 'bg-warning-soft text-warning-ink'
+              : 'bg-column text-ink-sub',
+          )}
+        >
+          {company.lastCall.avoidUntil >= today
+            ? `${formatDateKanji(company.lastCall.avoidUntil)}までは架電回避`
+            : `${formatDateKanji(company.lastCall.avoidUntil)}まで架電回避（終了）`}
+        </span>
+      )}
+    </div>
+  ) : (
+    <span className="inline-block border border-dashed border-line-strong px-1.5 py-0.5 text-xs text-ink-sub">
+      未架電
+    </span>
+  );
+}
+
+/**
+ * One company on a phone (まとめて, 12/9): everything its table row has, 業種・ランク・資本金 and
+ * リスト名 too (hidden in the narrow table). The whole card opens the company.
+ */
+function CompanyCard({
+  company,
+  gradeLabel,
+  rankLabel,
+  picked,
+  onPick,
+}: {
+  company: CompanyListItem;
+  rankLabel: string | null;
+  gradeLabel: string;
+  picked?: boolean;
+  onPick: (on: boolean) => void;
+}) {
+  const navigate = useNavigate();
+  const today = todayJst();
+  const due = company.nextCallDate !== null && company.nextCallDate <= today;
+  const open = (event: React.MouseEvent) => {
+    if ((event.target as HTMLElement).closest('a,button,input,label')) return;
+    if (window.getSelection()?.toString()) return;
+    navigate(paths.company(company.id));
+  };
+  return (
+    <li
+      onClick={open}
+      className={cn(
+        'flex cursor-pointer gap-3 px-4 py-3 transition-colors duration-100 hover:bg-main-soft/60',
+        company.mineToday && 'bg-main-soft/40 shadow-[inset_3px_0_0_var(--color-main)]',
+      )}
+    >
+      {picked !== undefined && (
+        <input
+          type="checkbox"
+          className="check-input mt-1 shrink-0"
+          aria-label={`${company.name}を選ぶ`}
+          checked={picked}
+          onChange={(event) => onPick(event.target.checked)}
+        />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex items-start gap-1.5">
+          <Link
+            to={paths.company(company.id)}
+            className="font-bold text-link underline-offset-2 hover:underline"
+          >
+            {company.name}
+          </Link>
+          {company.mineToday && (
+            <span className="shrink-0 border border-main-line bg-surface px-1.5 text-[11px] leading-5 font-bold whitespace-nowrap text-main">
+              今日の担当
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-sub">
+          {company.office && <span>{company.office}</span>}
+          {company.phone && <span className="whitespace-nowrap tabular-nums">{company.phone}</span>}
+          <FlagBadge flag={company.flag} />
+          <SAreaBadge prefecture={company.prefecture} />
+        </div>
+        <div className="text-sm">
+          {company.prefecture}
+          {company.city && <span className="ml-1 text-ink-sub">{company.city}</span>}
+        </div>
+        {(company.industry || rankLabel || company.capital !== null) && (
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-ink-sub">
+            {company.industry && <span>{company.industry}</span>}
+            {rankLabel && <span className="font-bold text-ink">{rankLabel}</span>}
+            {company.capital !== null && (
+              <span className="tabular-nums">{formatCapital(company.capital)}</span>
+            )}
+          </div>
+        )}
+        <LastCall company={company} gradeLabel={gradeLabel} today={today} />
+        {company.listName && (
+          <span className="w-fit max-w-full truncate border border-line bg-column px-1.5 py-0.5 text-xs text-ink-sub">
+            {company.listName}
+          </span>
+        )}
+        {company.nextCallDate && (
+          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+            <span className="text-ink-sub">B次回架電日</span>
+            <span className={cn(due && 'font-bold text-warning-ink')}>
+              {formatDate(company.nextCallDate)}
+            </span>
+            {due && (
+              <span className="bg-warning-soft px-1.5 py-0.5 text-[11px] font-bold text-warning-ink">
+                {company.nextCallDate === today ? '今日' : '過ぎています'}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    </li>
   );
 }
