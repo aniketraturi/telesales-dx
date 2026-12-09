@@ -84,6 +84,20 @@ class DockerScope:
                 raise ValueError("unsafe staging mount")
         return row
 
+    def exited(self, row):
+        ident = row["Id"]
+        try:
+            return not self.inspect(ident)["State"]["Running"]
+        except RuntimeError:
+            labels = row["Config"]["Labels"]
+            if (labels.get("com.docker.compose.service") != "tools"
+                    or labels.get("com.docker.compose.oneoff", "").lower() != "true"):
+                raise
+            # Compose can remove a completed migration before the second inspect.
+            if run(self.command + ["ps", "-aq", "--no-trunc", "--filter", "id=" + ident]).strip():
+                raise
+            return True
+
     def rows(self):
         ids = run(self.command + ["ps", "-aq", "--no-trunc", "--filter",
                                  "label=com.docker.compose.project=" + PROJECT]).split()
@@ -329,7 +343,7 @@ class Sampler:
                     # only when Docker confirms; OOM events/state faults are still checked above.
                     # docker stop: the process can exit a moment before Docker reports it.
                     for _ in range(10):
-                        if not self.scope.inspect(row["Id"])["State"]["Running"]:
+                        if self.scope.exited(row):
                             break
                         time.sleep(0.5)
                     else:
