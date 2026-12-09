@@ -113,6 +113,20 @@ export function AgendaView({
                         <span className="block truncate text-[11px] text-ink-sub">
                           {EVENT_STYLE[event.kind].label}
                           {!event.allDay && ` · ${hoursLabel(minutes)}`}
+                          {/* Phones (12/9): whose it is, where the name beside it is hidden. */}
+                          {people.length > 1 && (
+                            <span className="sm:hidden">
+                              {' · '}
+                              <span
+                                aria-hidden="true"
+                                className="inline-block size-2 align-middle"
+                                style={{
+                                  backgroundColor: personColor(event.personId, order),
+                                }}
+                              />{' '}
+                              {names.get(event.personId)}
+                            </span>
+                          )}
                         </span>
                       </span>
                       {people.length > 1 && (
