@@ -26,9 +26,10 @@ export function StickyTopProvider({ children }: { children: ReactNode }) {
 
 /**
  * A screen's top — title, tabs, the buttons people use — stays in place while the page
- * scrolls (request 11/17), so it is always clear where you are and what you can do. On phones
- * it sits under the top bar. It covers the page's own top padding, so it lines up with the
- * edge of the screen when it sticks.
+ * scrolls (request 11/17), so it is always clear where you are and what you can do. It covers
+ * the page's own top padding, so it lines up with the edge of the screen when it sticks.
+ * On phones (under 768 px, 12/9) it scrolls away with the page instead: stuck, a title, tabs
+ * and filters took most of a phone's screen. Nothing in it is hidden.
  */
 export function StickyTop({ children, className }: { children: ReactNode; className?: string }) {
   const shared = useContext(SlotContext);
@@ -39,7 +40,13 @@ export function StickyTop({ children, className }: { children: ReactNode; classN
     if (!el) return;
     const root = document.documentElement;
     const measure = () => {
-      const top = parseFloat(getComputedStyle(el).top) || 0;
+      const style = getComputedStyle(el);
+      // Not stuck (a phone): table headers stick under the top bar, their own fallback.
+      if (style.position !== 'sticky') {
+        root.style.removeProperty('--page-top');
+        return;
+      }
+      const top = parseFloat(style.top) || 0;
       root.style.setProperty('--page-top', `${top + el.offsetHeight}px`);
     };
     measure();
@@ -57,7 +64,7 @@ export function StickyTop({ children, className }: { children: ReactNode; classN
     <div
       ref={box}
       className={cn(
-        'sticky-top sticky top-13 z-20 -mt-5 bg-canvas pt-5 md:top-11 md:-mt-4 md:pt-4',
+        'sticky-top z-20 -mt-5 bg-canvas pt-5 md:sticky md:top-11 md:-mt-4 md:pt-4',
         className,
       )}
     >

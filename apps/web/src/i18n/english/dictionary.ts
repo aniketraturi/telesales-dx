@@ -458,6 +458,7 @@ export const EXACT: Readonly<Record<string, string>> = {
   登録する: 'Register',
   検索: 'Search',
   絞り込み: 'Filter',
+  すべてのアポ: 'All appointments',
   選ぶ: 'Choose',
   選択: 'Select',
   選択してください: 'Please select',
@@ -2366,4 +2367,7 @@ export const PATTERNS: readonly (readonly [string, string])[] = [
   ['何度も入ってきた企業（{0}社）', 'Companies that keep coming ({0})'],
   ['{0}／{1}人・押すと外れます', '{0} / {1} · click to remove'],
   ['{0}で並べ替え', 'Sort by {0}'],
+  // アポ一覧 on phones: what the list is filtered by (12/9)
+  ['担当営業：{0}', 'Rep: {0}'],
+  ['アポ取得者：{0}', 'Booked by: {0}'],
 ];
