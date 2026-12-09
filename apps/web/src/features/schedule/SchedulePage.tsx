@@ -68,7 +68,8 @@ import {
 import { MonthView } from './MonthView';
 import { PlanDialog } from './PlanDialog';
 import { TimeOffDialog } from './TimeOffDialog';
-import { WeekView } from './WeekView';
+import { PersonSummary, WeekView, weekTotals } from './WeekView';
+import { personColor } from './calendar/people';
 import { useViewState } from '@/lib/viewState';
 
 type View = 'day' | 'workweek' | 'week' | 'month' | 'list';
@@ -888,7 +889,8 @@ export function SchedulePage() {
           </aside>
 
           <div ref={viewBox} className="min-w-0">
-            {!(view === 'week' && visible.length > 1) &&
+            {/* The week shows who is in its top-left corner, for one person too (12/9). */}
+            {!(view === 'week' && visible.length > 0) &&
               !(view === 'day' && visible.length > DAY_COLUMNS_MAX) && (
                 <div className="mb-2 w-64">{memberMenu(view === 'day' || view === 'week')}</div>
               )}
@@ -971,8 +973,25 @@ export function SchedulePage() {
                   const person = people[0] ?? allPeople[0];
                   if (!person) return null;
                   const days = Array.from({ length: weekDays }, (_, index) => addDays(from, index));
+                  const totals = weekTotals(
+                    person.id,
+                    days,
+                    events,
+                    (day) => isWeekend(day) || data.holidays.some((h) => h.date === day),
+                  );
                   return (
                     <TimeGrid
+                      // As in the team week (12/9): who is shown, and the person with their week.
+                      lead={{
+                        corner: memberMenu(true),
+                        person: (
+                          <PersonSummary
+                            name={person.name}
+                            color={personColor(person.id, order)}
+                            {...totals}
+                          />
+                        ),
+                      }}
                       maxHeight={fill}
                       pxPerMin={zoom}
                       {...gridHours}

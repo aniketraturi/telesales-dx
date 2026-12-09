@@ -82,6 +82,11 @@ interface TimeGridProps {
    * (booking dialog, 11/30: no empty early morning to scroll past).
    */
   officeSpan?: boolean;
+  /**
+   * One person's week (12/9): a left column as in the team week, with `corner` level with the
+   * day headers (who is shown) and `person` beside the hours (avatar, name, アポ · 空き).
+   */
+  lead?: { corner: ReactNode; person: ReactNode };
 }
 
 /** How much taller the hours are at least in 9–18 mode. */
@@ -127,6 +132,7 @@ export function TimeGrid({
   onAllDayDetail,
   fit = false,
   officeSpan = false,
+  lead,
 }: TimeGridProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLDivElement>(null);
@@ -144,6 +150,20 @@ export function TimeGrid({
     if (header.current) observer.observe(header.current);
     return () => observer.disconnect();
   }, [fit]);
+  // The person in the left column stays in view under the sticky header while the hours scroll.
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const hasLead = lead !== undefined;
+  useEffect(() => {
+    if (!hasLead) return;
+    const measure = () => setHeaderHeight(header.current?.offsetHeight ?? 0);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    if (header.current) observer.observe(header.current);
+    return () => observer.disconnect();
+  }, [hasLead]);
+  // With the left column, the hour gutter sticks just to its right.
+  const gutterLeft = lead ? 'left-44' : 'left-0';
   // 5:00–24:00 (request 11/11), opened scrolled to the morning.
   const span = visibleSpan(
     columns.flatMap((column) => column.events),
@@ -248,7 +268,12 @@ export function TimeGrid({
           {/* Header: who / which day and all-day items, sticky while the hours scroll. */}
           <div ref={header} className="sticky top-0 z-20 bg-surface/95 backdrop-blur-sm">
             <div className="flex border-b border-line">
-              <div className="sticky left-0 z-10 w-14 shrink-0 bg-surface/95" />
+              {lead && (
+                <div className="sticky left-0 z-10 flex w-44 shrink-0 items-end border-r border-line bg-surface px-2 py-2">
+                  {lead.corner}
+                </div>
+              )}
+              <div className={cn('sticky z-10 w-14 shrink-0 bg-surface/95', gutterLeft)} />
               {columns.map((column) => (
                 <div
                   key={column.key}
@@ -264,7 +289,15 @@ export function TimeGrid({
             </div>
             {allDayRow && (
               <div className="flex border-b border-line bg-column/95">
-                <div className="sticky left-0 flex w-14 shrink-0 items-center justify-end bg-column/95 pr-1.5 text-[10px] text-ink-sub">
+                {lead && (
+                  <div className="sticky left-0 z-10 w-44 shrink-0 border-r border-line bg-surface" />
+                )}
+                <div
+                  className={cn(
+                    'sticky flex w-14 shrink-0 items-center justify-end bg-column/95 pr-1.5 text-[10px] text-ink-sub',
+                    gutterLeft,
+                  )}
+                >
                   終日
                 </div>
                 {columns.map((column) => (
@@ -379,8 +412,20 @@ export function TimeGrid({
           </div>
 
           <div className="flex">
+            {lead && (
+              <div className="sticky left-0 z-10 w-44 shrink-0 border-r border-line bg-surface">
+                <div className="sticky px-3 py-2" style={{ top: headerHeight }}>
+                  {lead.person}
+                </div>
+              </div>
+            )}
             {/* Hour gutter */}
-            <div className="sticky left-0 z-10 w-14 shrink-0 border-r border-line bg-surface">
+            <div
+              className={cn(
+                'sticky z-10 w-14 shrink-0 border-r border-line bg-surface',
+                gutterLeft,
+              )}
+            >
               <div className="relative" style={{ height }}>
                 {hours.slice(1, -1).map((hour) => (
                   <span
