@@ -1,0 +1,21 @@
+# Owners of features, by the person who requested and checks them.
+# A PR that changes a file below automatically asks its owner for a review, so a change that
+# would remove or weaken the feature (or the tests that guard it) is seen before it is merged.
+# The tests also run before every deploy (deploy.yml → verify), so the behaviour itself is
+# guarded even when someone edits the shared service files.
+#
+# 機能ごとの担当者。下のファイルを変える PR には担当者のレビューが自動で依頼される。
+# 機能を消したり弱めたりする変更（それを守るテストの変更を含む）を、マージ前に担当者が確認できる。
+
+# モ変・先変の対応（予定・調整待ち・済み・元の日程で確定、N21〜N23） — PR #8
+/apps/api/test/changeFollowUp.test.ts                                @Mchihara
+/apps/web/src/features/appointments/changeHistory.test.ts            @Mchihara
+/apps/web/src/features/schedule/eventTitle.test.ts                   @Mchihara
+/apps/api/prisma/migrations/20261209090000_change_follow_up/         @Mchihara
+/apps/api/src/cli/cleanFollowUpMarks.ts                              @Mchihara
+/apps/web/src/features/appointments/FollowUpsPage.tsx                @Mchihara
+/apps/web/src/features/appointments/changeHistory.ts                 @Mchihara
+
+# 前日確認のコメント（N4・N14 に載せる） — PR #11
+/apps/api/test/dayBeforeNoteMail.test.ts                             @Mchihara
+/apps/api/prisma/migrations/20261209090000_day_before_note/          @Mchihara
