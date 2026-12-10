@@ -105,10 +105,16 @@ export class SlotGuard {
         ...(input.appointmentId ? { NOT: { appointmentId: input.appointmentId } } : {}),
         ...(input.planId ? { id: { not: input.planId } } : {}),
       },
-      select: { title: true, startsAt: true, endsAt: true },
+      select: { title: true, startsAt: true, endsAt: true, allDay: true },
       orderBy: { startsAt: 'asc' },
     });
     for (const plan of overlapping) {
+      // An all-day plan (「台帳作成」 etc.) is a note for the day, not busy time: it only warns.
+      // Keeping telemarketing out of part of a day is what テレマアポ停止 is for (12/10).
+      if (plan.allDay) {
+        warnings.push(`終日の予定「${plan.title}」があります。`);
+        continue;
+      }
       const realOverlap = plan.startsAt < endsAt && plan.endsAt > startsAt;
       if (realOverlap) {
         if (input.kind === 'APPOINTMENT') {

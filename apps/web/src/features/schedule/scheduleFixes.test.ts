@@ -34,14 +34,16 @@ const events = (...plans: PlanDto[]): CalendarEvent[] =>
   buildEvents({ plans, timeOff: [], locks: [] } as unknown as ScheduleResponse);
 
 describe('schedule (feedback 10/30)', () => {
-  it('an all-day plan leaves no free time that day', () => {
-    // 11/4 00:00 – 11/5 00:00 JST
+  it('an all-day plan takes no time: the day stays free (12/10, was 0 on 10/30)', () => {
+    // 11/4 00:00 – 11/5 00:00 JST, e.g. 「台帳作成」
     const allDay = events(
       plan({ allDay: true, startsAt: '2026-11-03T15:00:00Z', endsAt: '2026-11-04T15:00:00Z' }),
     );
-    expect(freeMinutes(allDay, '2026-11-04')).toBe(0);
     // 9:00–18:00 without the lunch hour.
     expect(freeMinutes([], '2026-11-04')).toBe(8 * 60);
+    expect(freeMinutes(allDay, '2026-11-04')).toBe(8 * 60);
+    // A timed plan takes only its own time (10:00–11:00).
+    expect(freeMinutes(events(plan({})), '2026-11-04')).toBe(7 * 60);
   });
 
   it('people added to a tentative plan show it as tentative too', () => {

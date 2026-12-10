@@ -249,8 +249,12 @@ export function SlotDay({
         clickMinutes={DEFAULT_APPOINTMENT_MINUTES}
         bufferMinutes={data.schedule?.travelBufferMinutes}
       />
-      <p className="text-xs text-ink-sub">
+      <p className="text-xs text-ink-sub pointer-coarse:hidden">
         空いている時間をクリックすると30分の枠が入ります。ドラッグすると、好きな長さで選べます（30分刻み）。
+      </p>
+      {/* Phones and tablets (12/10). */}
+      <p className="hidden text-xs text-ink-sub pointer-coarse:block">
+        タップすると枠がそこへ移ります。長押ししてそのまま指を動かすと、好きな長さで選べます（30分刻み）。
       </p>
     </>
   );
