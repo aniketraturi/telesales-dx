@@ -35,6 +35,7 @@ import { DraftNotice, ResetButton } from '@/components/ui/DraftBar';
 import { Dialog } from '@/components/ui/Dialog';
 import { FileDrop } from '@/components/ui/FileDrop';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { DAY_UNDER_PAGE_TOP, STICK_UNDER_PAGE_TOP } from './bookingLayout';
 import { Spinner } from '@/components/ui/Spinner';
 import { Select } from '@/components/ui/Select';
 import { FormField } from '@/components/ui/FormField';
@@ -632,7 +633,10 @@ function BookingForm(props: BookingFormProps) {
 
             <section
               aria-label="担当営業の予定"
-              className="flex min-w-0 flex-col gap-3 border border-line bg-surface p-4 shadow-(--shadow-card) lg:sticky lg:top-4 lg:col-start-1 lg:row-start-1"
+              className={cn(
+                'flex min-w-0 flex-col gap-3 border border-line bg-surface p-4 shadow-(--shadow-card) lg:col-start-1 lg:row-start-1',
+                STICK_UNDER_PAGE_TOP,
+              )}
             >
               <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold">
                 <span>
@@ -660,7 +664,7 @@ function BookingForm(props: BookingFormProps) {
                 onChange={setSlot}
                 held={held}
                 data={slotData}
-                maxHeight="calc(100dvh - 20rem)"
+                maxHeight={DAY_UNDER_PAGE_TOP}
                 viewDate={focus?.date}
                 viewRange={
                   focus
@@ -930,7 +934,10 @@ function BookingForm(props: BookingFormProps) {
         </div>
 
         {/* Summary: what will be booked, and what is still missing. */}
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-4" aria-label="登録内容のまとめ">
+        <aside
+          className={cn('flex flex-col gap-4', STICK_UNDER_PAGE_TOP)}
+          aria-label="登録内容のまとめ"
+        >
           <section className="border border-line bg-surface shadow-(--shadow-card)">
             <div className="border-b border-line bg-column px-4 py-3">
               <p className="text-[11px] font-bold text-ink-sub">登録するアポ</p>
