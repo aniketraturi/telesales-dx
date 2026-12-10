@@ -228,7 +228,7 @@ export function CallTargetFilters(props: CallTargetFiltersProps) {
   return (
     <section aria-label="絞り込み" className="border border-line bg-surface shadow-(--shadow-card)">
       <div className="flex flex-wrap items-center gap-2 p-3">
-        <label className="relative w-full sm:w-[26rem]">
+        <label className="relative max-md:min-w-0 max-md:flex-1 md:w-[26rem]">
           <span className="sr-only">キーワードで探す</span>
           <Search
             aria-hidden="true"
@@ -253,19 +253,20 @@ export function CallTargetFilters(props: CallTargetFiltersProps) {
             </button>
           )}
         </label>
+        {/* Phones (12/9): an icon beside the keyword box, so both fit on one line. */}
         <button
           type="button"
           aria-expanded={panelOpen}
           onClick={() => setPanelOpen(!panelOpen)}
           className={cn(
-            'inline-flex h-10 cursor-pointer items-center gap-2 border px-3 text-sm font-bold transition-colors duration-150',
+            'inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 border px-3 text-sm font-bold transition-colors duration-150 max-md:px-2.5',
             panelOpen || chips.length > 0
               ? 'border-main bg-main-soft text-main'
               : 'border-line-strong bg-surface text-ink-sub hover:border-main-line hover:text-ink',
           )}
         >
           <SlidersHorizontal aria-hidden="true" className="size-4" />
-          詳細検索
+          <span className="max-md:sr-only">詳細検索</span>
           {chips.length > 0 && (
             <span className="grid h-5 min-w-5 place-items-center bg-main px-1 text-xs text-white tabular-nums">
               {chips.length}
@@ -273,10 +274,13 @@ export function CallTargetFilters(props: CallTargetFiltersProps) {
           )}
           <ChevronDown
             aria-hidden="true"
-            className={cn('size-4 transition-transform duration-150', panelOpen && 'rotate-180')}
+            className={cn(
+              'size-4 transition-transform duration-150 max-md:hidden',
+              panelOpen && 'rotate-180',
+            )}
           />
         </button>
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+        <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:gap-x-3 md:ml-auto">
           <Segmented
             aria-label="リスト"
             size="sm"
@@ -284,7 +288,7 @@ export function CallTargetFilters(props: CallTargetFiltersProps) {
             onChange={props.onList}
             options={LIST_OPTIONS}
           />
-          <Toggle on={props.onlyMine} onChange={props.onOnlyMine}>
+          <Toggle compactOnPhone on={props.onlyMine} onChange={props.onOnlyMine}>
             今日の自分の担当だけ
           </Toggle>
         </div>
@@ -366,10 +370,13 @@ function pickLabel(value: string, def: FieldDef, choices: Choice[]): string {
 function Toggle({
   on,
   onChange,
+  compactOnPhone = false,
   children,
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
+  /** Phones (12/9): no box around it, so it sits beside the list switch. */
+  compactOnPhone?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -382,6 +389,7 @@ function Toggle({
         on
           ? 'border-main bg-main-soft text-main'
           : 'border-line-strong bg-surface text-ink-sub hover:border-main-line hover:text-ink',
+        compactOnPhone && 'max-md:h-8 max-md:border-transparent max-md:bg-transparent max-md:px-0',
       )}
     >
       <span

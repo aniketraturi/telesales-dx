@@ -61,7 +61,9 @@ export function AgendaView({
         return (
           <li
             key={date}
-            className="grid border-b border-line last:border-b-0 sm:grid-cols-[11rem_1fr]"
+            // minmax(0, …): a long title ends in 「…」 instead of widening the page past a phone's
+            // screen (12/9: the page then scrolled sideways and the bottom menu was off-screen).
+            className="grid grid-cols-[minmax(0,1fr)] border-b border-line last:border-b-0 sm:grid-cols-[11rem_minmax(0,1fr)]"
           >
             <div
               className={cn(

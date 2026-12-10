@@ -84,6 +84,7 @@ import { PersonSummary, WeekView, weekTotals } from './WeekView';
 import { personColor } from './calendar/people';
 import { useViewState } from '@/lib/viewState';
 import { PHONE_QUERY, useIsPhone } from '@/lib/useMediaQuery';
+import { useLanguage } from '@/i18n/english/language';
 
 type View = 'day' | 'workweek' | 'week' | 'month' | 'list';
 
@@ -95,6 +96,18 @@ const VIEWS: { value: View; label: string; hint: string }[] = [
   { value: 'month', label: '月', hint: '月（M）' },
   { value: 'list', label: 'リスト', hint: 'リスト（L）' },
 ];
+
+/**
+ * The switch in English mode (12/9): a lone 日・月 is translated as a weekday (Sun, Mon) on the
+ * calendars, so the switch gives its own words. Japanese is unchanged.
+ */
+const VIEWS_ENGLISH: Record<View, { label: string; hint: string }> = {
+  day: { label: 'Day', hint: 'Day (D)' },
+  workweek: { label: 'Workweek', hint: 'Workweek, Mon–Fri (R)' },
+  week: { label: 'Week', hint: 'Week (W)' },
+  month: { label: 'Month', hint: 'Month (M)' },
+  list: { label: 'List', hint: 'List (L)' },
+};
 
 /** Phones (12/9): seven columns don't fit, so no 週 or 稼働日 there. */
 const PHONE_VIEWS = VIEWS.filter(
@@ -212,12 +225,12 @@ export function SchedulePage() {
   const [params, setParams] = useSearchParams();
   const date = params.get('date') ?? todayJst();
   const phone = useIsPhone();
-  const asked =
-    (params.get('view') as View | null) ??
-    (window.matchMedia?.('(max-width: 640px)').matches ? 'list' : 'week');
-  // Phones (12/9): a link or saved view to 週 or 稼働日 shows the list from that week's Monday.
+  const language = useLanguage();
+  // Phones (12/9) open on the day (today, or the date asked for); wider screens on the week.
+  const asked = (params.get('view') as View | null) ?? (phone ? 'day' : 'week');
+  // Phones (12/9): a link to 週 or 稼働日 shows that date's day, as 週 is not offered there.
   const phoneWeek = phone && (asked === 'week' || asked === 'workweek');
-  const requested: View = phoneWeek ? 'list' : asked;
+  const requested: View = phoneWeek ? 'day' : asked;
   // 稼働日 is the week view with Monday–Friday only; everything else treats it as a week.
   const workWeek = requested === 'workweek';
   const view: Exclude<View, 'workweek'> = workWeek ? 'week' : requested;
@@ -242,7 +255,7 @@ export function SchedulePage() {
   const canSalesBook = usePermission(Permission.ManageSalesAppointments);
   const canTelemaBook = usePermission(Permission.ManageTelemaAppointments);
 
-  const { from, to } = rangeFor(requested, phoneWeek ? startOfWeek(date) : date);
+  const { from, to } = rangeFor(requested, date);
   // useHref adds the path the app is served under (e.g. /telesales-dx/); a bare path 404s there.
   // Every sales rep is printed (request 11/2), whoever is shown on screen.
   const printHref = useHref(`${paths.schedulePrint}?${new URLSearchParams({ date }).toString()}`);
@@ -824,7 +837,11 @@ export function SchedulePage() {
               aria-label="表示"
               value={requested}
               onChange={(value) => update({ view: value })}
-              options={phone ? PHONE_VIEWS : VIEWS}
+              options={(phone ? PHONE_VIEWS : VIEWS).map((option) =>
+                language === 'en'
+                  ? { value: option.value, ...VIEWS_ENGLISH[option.value] }
+                  : option,
+              )}
             />
             {/* Phones and tablets (12/9): the side panel, which only fits beside the calendar
                 from 1024 px, opens as a sheet. An icon alone on phones, to keep one row. */}

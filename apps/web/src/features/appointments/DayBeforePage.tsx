@@ -14,6 +14,7 @@ import { Checkbox } from '@/components/ui/Checkbox';
 import { Dialog } from '@/components/ui/Dialog';
 import { Textarea } from '@/components/ui/Textarea';
 import { cn } from '@/components/ui/cn';
+import { isSalesOnly } from '@/components/layout/navItems';
 import { useCurrentUser } from '@/features/auth/hooks/useSession';
 import { usePermission } from '@/features/auth/hooks/usePermission';
 import { errorMessageOf } from '@/lib/api/errorMessage';
@@ -33,7 +34,11 @@ export function DayBeforePage() {
   const [date, setDate] = useViewState('dayBefore.date', todayJst, { fresh });
   // Confirmed allocation (priority 2); the home tile links here with ?mine=1.
   const [onlyMine, setOnlyMine] = useViewState('dayBefore.onlyMine', fresh, { fresh });
-  const { id: userId } = useCurrentUser();
+  const { id: userId, roles } = useCurrentUser();
+  // Sales (12/10): their own appointments (担当営業) first; everyone's is one untick away.
+  const salesOnly = isSalesOnly(roles);
+  const [ownAsRep, setOwnAsRep] = useViewState('dayBefore.ownAsRep', true);
+  const repOnly = salesOnly && ownAsRep;
   const list = useDayBeforeList(date);
   const check = useDayBeforeCheck();
   const canCheck = usePermission(Permission.WriteDayBeforeChecks);
@@ -54,10 +59,23 @@ export function DayBeforePage() {
           </label>
           {list.data && (
             <p className="pb-2 text-sm text-ink-sub">
-              対象：{list.data.dates.map(formatDate).join('・')} のアポ（テレマが取ったアポのみ）
+              {`対象：${list.data.dates.map(formatDate).join('・')} のアポ（${
+                repOnly
+                  ? 'テレマが取ったアポのうち、自分が担当営業のもの'
+                  : 'テレマが取ったアポのみ'
+              }）`}
             </p>
           )}
-          {list.data?.allocated && (
+          {salesOnly && (
+            <Checkbox
+              className="pb-2 sm:ml-auto"
+              label="自分が担当営業のアポだけ"
+              checked={ownAsRep}
+              onChange={(e) => setOwnAsRep(e.target.checked)}
+            />
+          )}
+          {/* 確認する人 is a telemarketer, so this one is not for sales. */}
+          {!salesOnly && list.data?.allocated && (
             <Checkbox
               className="pb-2 sm:ml-auto"
               label="自分の担当だけ"
@@ -75,12 +93,25 @@ export function DayBeforePage() {
       {check.isError && <Alert tone="error">{errorMessageOf(check.error)}</Alert>}
       <QueryState query={list}>
         {(data) => {
-          const items = data.items.filter(
-            (item) => !onlyMine || !data.allocated || item.assignee?.id === userId,
-          );
+          const items = shownDayBefore(data, {
+            userId,
+            repOnly,
+            onlyMine: !salesOnly && onlyMine,
+          });
           return items.length === 0 ? (
             <Card>
-              <EmptyState mood="booked">確認するアポはありません。</EmptyState>
+              <EmptyState mood="booked">
+                {repOnly ? (
+                  <>
+                    確認する自分のアポはありません。
+                    <span className="mt-1 block text-sm text-ink-sub">
+                      ほかの営業のアポは「自分が担当営業のアポだけ」を外すと見られます。
+                    </span>
+                  </>
+                ) : (
+                  '確認するアポはありません。'
+                )}
+              </EmptyState>
             </Card>
           ) : (
             <ul className="flex flex-col gap-3">
@@ -146,6 +177,23 @@ export function DayBeforePage() {
       </QueryState>
     </div>
   );
+}
+
+/**
+ * Which appointments the list shows: a sales rep's own (担当営業) when `repOnly`; a
+ * telemarketer's own (確認する人) when `onlyMine` and the day is allocated; else all of them.
+ */
+export function shownDayBefore<
+  T extends { salesRep: { id: string }; assignee?: { id: string } | null },
+>(
+  data: { items: readonly T[]; allocated: boolean },
+  options: { userId: string; repOnly: boolean; onlyMine: boolean },
+): T[] {
+  return data.items.filter((item) => {
+    if (options.repOnly) return item.salesRep.id === options.userId;
+    if (options.onlyMine && data.allocated) return item.assignee?.id === options.userId;
+    return true;
+  });
 }
 
 const DONE: Record<DayBeforeResult, { icon: typeof CircleCheck; tone: string }> = {

@@ -1,8 +1,9 @@
-import { Permission, Role } from '@telesales/shared';
+import { AppointmentSource, Permission, Role } from '@telesales/shared';
 import {
   type LucideIcon,
   CalendarCheck,
   CalendarClock,
+  CalendarPlus,
   CheckCheck,
   ListTodo,
   PhoneOutgoing,
@@ -24,6 +25,7 @@ import { cn } from '@/components/ui/cn';
 import { useCurrentUser } from '@/features/auth/hooks/useSession';
 import { useHomeSummary } from '@/features/dashboard/api';
 import { formatShortDate, todayJst } from '@/lib/format';
+import { useIsPhone } from '@/lib/useMediaQuery';
 import { ja } from '@/i18n/ja';
 import { isSalesOnly } from '@/components/layout/navItems';
 import { MenuCard } from './MenuCard';
@@ -97,6 +99,8 @@ export function HomePage() {
   );
   const admin = visibleItems(adminMenu, permissions);
   const can = (permission: Permission) => permissions.includes(permission);
+  const canBookOwn = can(Permission.ManageSalesAppointments);
+  const phone = useIsPhone();
   const data = summary.data;
 
   const tasks: Task[] = data
@@ -228,8 +232,9 @@ export function HomePage() {
   const lunch = lunchPhase(hour);
 
   return (
-    <div className="flex flex-col gap-10">
-      <div className="flex items-center gap-4 overflow-hidden border border-line bg-surface px-6 py-5 shadow-(--shadow-card) max-sm:px-4">
+    // Phones (12/10): closer together, so 今日やること shows down to its 4th tile.
+    <div className="flex flex-col gap-5 md:gap-10">
+      <div className="flex items-center gap-4 overflow-hidden border border-line bg-surface px-6 py-5 shadow-(--shadow-card) max-md:py-3.5 max-sm:px-4">
         <div key={reaction.n} className="morabot-cheer relative shrink-0">
           <span aria-hidden="true" className="morabot-sparkles">
             <i />
@@ -238,7 +243,7 @@ export function HomePage() {
           </span>
           <MoraBot
             mood={reaction.happy || (data && open === 0) ? 'done' : lunch ? 'callHappy' : 'report'}
-            size={104}
+            size={phone ? 80 : 104}
             title=""
           />
           {lunch === 'eating' && <Onigiri />}
@@ -269,7 +274,32 @@ export function HomePage() {
         </div>
         <Scene name={sceneFor(roles)} className="-my-3 w-60 shrink-0 max-sm:hidden" />
       </div>
-      <DailyOmikuji userId={userId} />
+      {canBookOwn ? (
+        // 自分で取ったアポを登録 beside the omikuji (12/10), so no row is added above 今日やること.
+        <div className="flex items-stretch gap-3 md:gap-4">
+          <DailyOmikuji userId={userId} compactOnPhone className="min-w-0 flex-1" />
+          <Link
+            to={`${paths.book}?${new URLSearchParams({
+              source: AppointmentSource.SalesBooked,
+              repId: userId,
+              date: todayJst(),
+            }).toString()}`}
+            className="flex min-w-0 flex-1 items-center gap-3 border border-line bg-surface px-4 py-3 shadow-(--shadow-card) transition-colors hover:border-main-line hover:bg-main-soft md:w-80 md:flex-none"
+          >
+            <span className="flex size-10 shrink-0 items-center justify-center bg-main-soft text-main">
+              <CalendarPlus aria-hidden="true" className="size-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-ink">自分で取ったアポを登録</span>
+              <span className="block truncate text-xs text-ink-sub">
+                日時・会社を入れてアポを登録
+              </span>
+            </span>
+          </Link>
+        </div>
+      ) : (
+        <DailyOmikuji userId={userId} />
+      )}
       {tasks.length > 0 && (
         <section aria-labelledby="tasks-title">
           <h1 id="tasks-title" className="mb-3 text-lg font-bold">

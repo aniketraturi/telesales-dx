@@ -21,9 +21,10 @@ import { useViewState } from '@/lib/viewState';
 import { useIsPhone } from '@/lib/useMediaQuery';
 import { AreaPicker } from './AreaPicker';
 import { useCompanyFocus, useSalesPanel } from './SalesPanel';
-import { CalendarDays, X } from 'lucide-react';
+import { CalendarDays, ListChecks, X } from 'lucide-react';
 import { StickyExtra } from '@/components/ui/StickyTop';
 import { Button } from '@/components/ui/Button';
+import { MenuButton, menuItemClass, menuItemDisabled } from '@/components/ui/MenuButton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
 import { QueryState } from '@/components/ui/QueryState';
@@ -104,14 +105,19 @@ export function CallTargetsPage() {
   // 架電用の一覧 (資料A, 11/18): every item in its own column, as telemarketing asked; the
   // grouped rows stay for everyone else. Telemarketers start with the 架電用 one.
   const me = useCurrentUser();
-  // Phones (12/9) start with まとめて, shown as cards; 架電用 is still one tap away.
+  // Phones (12/9) start with まとめて, shown as cards; 架電用 is still one tap away. Kept apart
+  // from the wider screens' choice, so 架電用 picked on a PC does not follow onto a phone.
   const phone = useIsPhone();
-  const [layout, setLayout] = useViewState<'sheet' | 'cards'>(
+  const [wideLayout, setWideLayout] = useViewState<'sheet' | 'cards'>(
     'calls.layout',
-    !phone && me.roles.some((role) => role === Role.Telema || role === Role.TelemaLead)
-      ? 'sheet'
-      : 'cards',
+    me.roles.some((role) => role === Role.Telema || role === Role.TelemaLead) ? 'sheet' : 'cards',
   );
+  const [phoneLayout, setPhoneLayout] = useViewState<'sheet' | 'cards'>(
+    'calls.layout.phone',
+    'cards',
+  );
+  const layout = phone ? phoneLayout : wideLayout;
+  const setLayout = phone ? setPhoneLayout : setWideLayout;
   const grades = useOptionList(OptionCategory.CallGrade);
   const customerTypes = useOptionList(OptionCategory.CustomerType);
   const ranks = useOptionList(OptionCategory.CompanyRank);
@@ -193,6 +199,42 @@ export function CallTargetsPage() {
   const canAssignHere = canAssign && list !== 'NON_TARGETS';
   const selectable = canMoveHere || canBulkEdit || canAssignHere;
 
+  // The selection's actions: buttons on wider screens, one 「一括操作」 menu on phones (12/9).
+  const selectionHint =
+    picked.size > 0
+      ? `${picked.size}件を選んでいます`
+      : !canMoveHere
+        ? '企業を選ぶと、まとめて修正・割り振りができます。'
+        : list === 'NON_TARGETS'
+          ? '架電を始める企業を選んで「架電対象にする」を押してください。'
+          : '企業を選ぶと、まとめて修正・割り振り・架電対象外にできます。';
+  const pickAllLabel = (total: number) =>
+    total > MAX_PICKED_COMPANIES
+      ? `検索結果の最初の${MAX_PICKED_COMPANIES.toLocaleString()}件を選ぶ`
+      : `検索結果の${total.toLocaleString()}件をすべて選ぶ`;
+  const pickAllResults = () =>
+    pickAll.mutate(search, { onSuccess: (found) => setPicked(new Set(found.ids)) });
+  const openHistory = () => {
+    // It can be undone there; the shortcut here would go stale.
+    setLastBulk(null);
+    setHistoryOpen(true);
+  };
+  const moveLabel = list === 'NON_TARGETS' ? '架電対象にする' : '架電対象外にする';
+  const movePicked = () =>
+    move.mutate(
+      { companyIds: [...picked], isCallTarget: list === 'NON_TARGETS' },
+      { onSuccess: () => setPicked(new Set()) },
+    );
+  const pickPage = (items: CompanyListItem[], on: boolean) =>
+    setPicked((current) => {
+      const next = new Set(current);
+      for (const item of items) {
+        if (on) next.add(item.id);
+        else next.delete(item.id);
+      }
+      return next;
+    });
+
   return (
     <div className="flex flex-col gap-4">
       {/* Stays in the section's fixed top while the list scrolls (11/17). */}
@@ -260,33 +302,133 @@ export function CallTargetsPage() {
               <>
                 {selectable && (
                   <div className="flex flex-wrap items-center gap-3 border-b border-line bg-column px-4 py-2.5">
-                    <span className="text-sm text-ink-sub">
-                      {picked.size > 0
-                        ? `${picked.size}件を選んでいます`
-                        : !canMoveHere
-                          ? '企業を選ぶと、まとめて修正・割り振りができます。'
-                          : list === 'NON_TARGETS'
-                            ? '架電を始める企業を選んで「架電対象にする」を押してください。'
-                            : '企業を選ぶと、まとめて修正・割り振り・架電対象外にできます。'}
-                    </span>
+                    {/* Phones: this page's 「すべて選ぶ」 and one menu with every action. */}
+                    <div className="flex w-full items-center gap-3 md:hidden">
+                      {layout === 'cards' ? (
+                        <label className="flex min-w-0 cursor-pointer items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            className="check-input"
+                            checked={data.items.every((item) => picked.has(item.id))}
+                            onChange={(event) => pickPage(data.items, event.target.checked)}
+                          />
+                          このページをすべて選ぶ
+                        </label>
+                      ) : (
+                        picked.size > 0 && (
+                          <span className="text-sm text-ink-sub">{selectionHint}</span>
+                        )
+                      )}
+                      <MenuButton
+                        label={picked.size > 0 ? `一括操作（${picked.size}件）` : '一括操作'}
+                        icon={<ListChecks aria-hidden="true" className="size-4" />}
+                        width={288}
+                        className="ml-auto h-9"
+                      >
+                        {(close) => (
+                          <>
+                            <p className="border-b border-line px-4 py-2.5 text-xs text-ink-sub">
+                              {selectionHint}
+                            </p>
+                            {picked.size < data.total && (
+                              <button
+                                type="button"
+                                className={cn(menuItemClass, 'font-bold text-link')}
+                                onClick={() => {
+                                  pickAllResults();
+                                  close();
+                                }}
+                              >
+                                {pickAllLabel(data.total)}
+                              </button>
+                            )}
+                            {picked.size > 0 && (
+                              <button
+                                type="button"
+                                className={menuItemClass}
+                                onClick={() => {
+                                  setPicked(new Set());
+                                  close();
+                                }}
+                              >
+                                選ぶのをやめる
+                              </button>
+                            )}
+                            <div className="my-1 border-t border-line" />
+                            {canBulkEdit && (
+                              <>
+                                <button
+                                  type="button"
+                                  className={menuItemClass}
+                                  onClick={() => {
+                                    openHistory();
+                                    close();
+                                  }}
+                                >
+                                  一括修正の履歴
+                                </button>
+                                <button
+                                  type="button"
+                                  className={cn(menuItemClass, menuItemDisabled)}
+                                  disabled={picked.size === 0}
+                                  onClick={() => {
+                                    setBulkOpen(true);
+                                    close();
+                                  }}
+                                >
+                                  一括修正
+                                </button>
+                              </>
+                            )}
+                            {canAssignHere && (
+                              <button
+                                type="button"
+                                className={cn(menuItemClass, menuItemDisabled)}
+                                disabled={picked.size === 0}
+                                onClick={() => {
+                                  setAssignOpen(true);
+                                  close();
+                                }}
+                              >
+                                テレマに割り振る
+                              </button>
+                            )}
+                            {canMoveHere && (
+                              <button
+                                type="button"
+                                className={cn(menuItemClass, menuItemDisabled)}
+                                disabled={picked.size === 0 || move.isPending}
+                                onClick={() => {
+                                  movePicked();
+                                  close();
+                                }}
+                              >
+                                {moveLabel}
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </MenuButton>
+                    </div>
+                    <span className="text-sm text-ink-sub max-md:hidden">{selectionHint}</span>
                     {picked.size < data.total && (
                       <Button
                         size="sm"
                         variant="text"
+                        className="max-md:hidden"
                         loading={pickAll.isPending}
-                        onClick={() =>
-                          pickAll.mutate(search, {
-                            onSuccess: (found) => setPicked(new Set(found.ids)),
-                          })
-                        }
+                        onClick={pickAllResults}
                       >
-                        {data.total > MAX_PICKED_COMPANIES
-                          ? `検索結果の最初の${MAX_PICKED_COMPANIES.toLocaleString()}件を選ぶ`
-                          : `検索結果の${data.total.toLocaleString()}件をすべて選ぶ`}
+                        {pickAllLabel(data.total)}
                       </Button>
                     )}
                     {picked.size > 0 && (
-                      <Button size="sm" variant="text" onClick={() => setPicked(new Set())}>
+                      <Button
+                        size="sm"
+                        variant="text"
+                        className="max-md:hidden"
+                        onClick={() => setPicked(new Set())}
+                      >
                         選ぶのをやめる
                       </Button>
                     )}
@@ -315,18 +457,10 @@ export function CallTargetsPage() {
                           `（回避企業・重複の${move.data.skipped}件は移していません）`}
                       </span>
                     )}
-                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                    <div className="ml-auto flex flex-wrap items-center gap-2 max-md:hidden">
                       {canBulkEdit && (
                         <>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => {
-                              // It can be undone there; the shortcut here would go stale.
-                              setLastBulk(null);
-                              setHistoryOpen(true);
-                            }}
-                          >
+                          <Button size="sm" variant="secondary" onClick={openHistory}>
                             一括修正の履歴
                           </Button>
                           <Button
@@ -355,22 +489,17 @@ export function CallTargetsPage() {
                           variant={list === 'NON_TARGETS' ? 'primary' : 'secondary'}
                           disabled={picked.size === 0}
                           loading={move.isPending}
-                          onClick={() =>
-                            move.mutate(
-                              { companyIds: [...picked], isCallTarget: list === 'NON_TARGETS' },
-                              { onSuccess: () => setPicked(new Set()) },
-                            )
-                          }
+                          onClick={movePicked}
                         >
-                          {list === 'NON_TARGETS' ? '架電対象にする' : '架電対象外にする'}
+                          {moveLabel}
                         </Button>
                       )}
                     </div>
                   </div>
                 )}
-                <div className="flex flex-wrap items-center border-b border-line">
-                  <label className="flex items-center gap-2 pl-4 text-sm text-ink-sub">
-                    並び替え
+                <div className="flex flex-wrap items-center border-b border-line max-md:gap-3 max-md:px-4 max-md:py-2.5">
+                  <label className="flex items-center gap-2 text-sm text-ink-sub max-md:min-w-0 max-md:flex-1 md:pl-4">
+                    <span className="max-md:sr-only">並び替え</span>
                     <Select
                       size="sm"
                       aria-label="並び替え"
@@ -394,7 +523,7 @@ export function CallTargetsPage() {
                   <Segmented
                     size="sm"
                     aria-label="表示"
-                    className="ml-3"
+                    className="shrink-0 md:ml-3"
                     value={layout}
                     onChange={setLayout}
                     options={[
@@ -402,7 +531,7 @@ export function CallTargetsPage() {
                       { value: 'cards', label: 'まとめて' },
                     ]}
                   />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 max-md:hidden">
                     <Pagination
                       page={data.page}
                       pageSize={data.pageSize}
@@ -428,27 +557,7 @@ export function CallTargetsPage() {
                   />
                 ) : (
                   <>
-                    {/* Phones (12/9): one card per company; the header's 「すべて選ぶ」 above. */}
-                    {selectable && (
-                      <label className="flex cursor-pointer items-center gap-2 border-b border-line px-4 py-2.5 text-sm md:hidden">
-                        <input
-                          type="checkbox"
-                          className="check-input"
-                          checked={data.items.every((item) => picked.has(item.id))}
-                          onChange={(event) =>
-                            setPicked((current) => {
-                              const next = new Set(current);
-                              for (const item of data.items) {
-                                if (event.target.checked) next.add(item.id);
-                                else next.delete(item.id);
-                              }
-                              return next;
-                            })
-                          }
-                        />
-                        このページをすべて選ぶ
-                      </label>
-                    )}
+                    {/* Phones (12/9): one card per company; 「すべて選ぶ」 is in the selection line. */}
                     <ul className="divide-y divide-line md:hidden">
                       {data.items.map((company) => (
                         <CompanyCard
@@ -529,6 +638,7 @@ export function CallTargetsPage() {
                 )}
                 <div className="border-t border-line">
                   <Pagination
+                    centeredOnPhone
                     page={data.page}
                     pageSize={data.pageSize}
                     total={data.total}

@@ -58,6 +58,10 @@ export function MenuButton({
   );
 }
 
+/** Add to a menu line that can be turned off (shown greyed, as a disabled button). */
+export const menuItemDisabled =
+  'disabled:cursor-default disabled:text-ink-disabled disabled:hover:bg-transparent';
+
 /** One line of a MenuButton's menu: a large touch target (44 px). */
 export const menuItemClass =
   'flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-4 text-left text-sm text-ink hover:bg-column';
