@@ -8,7 +8,8 @@ import urllib.request
 from staging_guard import run
 
 SOURCE = 'https://github.com/someshvarivraj/telesales-dx'
-ALLOWED_SOURCES = (SOURCE, 'https://github.com/aniketraturi/telesales-dx')
+ALLOWED_SOURCES = (SOURCE, 'https://github.com/aniketraturi/telesales-dx',
+                   'https://github.com/morabu-india/telesales-dx')
 BASE_PATH = '/telesales-dx-staging/'
 
 
