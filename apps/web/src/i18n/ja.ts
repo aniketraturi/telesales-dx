@@ -36,7 +36,8 @@ export const ja = {
   },
   module: {
     calls: '架電状況',
-    schedule: 'スケジュール',
+    // 12/10: the same word as the bottom menu (English stays "Schedule").
+    schedule: '予定',
     appointments: 'アポ一覧',
     telema: 'テレマ管理',
   },

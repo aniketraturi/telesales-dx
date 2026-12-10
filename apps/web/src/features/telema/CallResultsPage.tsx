@@ -15,6 +15,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { QueryState } from '@/components/ui/QueryState';
 import { Segmented } from '@/components/ui/Segmented';
 import { todayJst } from '@/lib/format';
+import { useLanguage } from '@/i18n/english/language';
 import { useCallResults } from './api';
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -59,6 +60,8 @@ function shortDate(date: string): string {
  */
 export function CallResultsPage() {
   const [params, setParams] = useSearchParams();
+  // English mode (12/9): a lone 月 is translated as Monday, so the switch gives its own words.
+  const english = useLanguage() === 'en';
   const today = todayJst();
   const span: Span = params.get('span') === 'month' ? 'month' : 'week';
   const anchor = params.get('date') ?? today;
@@ -102,8 +105,8 @@ export function CallResultsPage() {
             value={span}
             onChange={(next) => go({ span: next })}
             options={[
-              { value: 'week', label: '週' },
-              { value: 'month', label: '月' },
+              { value: 'week', label: english ? 'Week' : '週' },
+              { value: 'month', label: english ? 'Month' : '月' },
             ]}
           />
         </div>
