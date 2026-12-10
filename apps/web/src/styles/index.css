@@ -825,6 +825,10 @@ html[data-sidebar='closed'] .sidebar .sidebar-compact {
     transform: rotate(-2deg) translateY(0);
   }
 }
+/* No waving while it is being dragged (12/10). */
+.assistant-launcher[data-dragging] {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .assistant-launcher {
     animation: none;

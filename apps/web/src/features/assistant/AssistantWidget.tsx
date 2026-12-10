@@ -38,6 +38,7 @@ import {
 } from './api';
 import { HistoryPane } from './HistoryPane';
 import { LeaveContext } from './leave';
+import { useDraggableLauncher } from './launcherDrag';
 import {
   ActionCard,
   AssistantRow,
@@ -138,6 +139,7 @@ export function AssistantWidget() {
   const refreshHistory = useRefreshHistory();
   const working = live !== null;
   const open = mode !== 'closed';
+  const launcher = useDraggableLauncher();
 
   const remember = useCallback(
     (id: string | null) => {
@@ -522,13 +524,32 @@ export function AssistantWidget() {
       {!open && (
         <button
           type="button"
-          onClick={() => setMode('panel')}
+          onClick={() => {
+            // Letting go after a drag (12/10) only moves MoraBot; a tap opens it.
+            if (launcher.endedDrag()) return;
+            setMode('panel');
+          }}
+          {...launcher.handlers}
           aria-label="MoraBotにおまかせ（Ctrl+K）"
-          className="assistant-launcher group fixed right-4 bottom-20 z-40 flex cursor-pointer items-center border border-main-line bg-surface p-2 shadow-(--shadow-raised) transition-colors duration-150 hover:border-main hover:bg-main-soft focus-visible:border-main md:right-6 md:bottom-6"
+          title="ドラッグで動かせます"
+          data-dragging={launcher.dragging || undefined}
+          style={launcher.style}
+          className={cn(
+            'assistant-launcher group fixed right-4 bottom-20 z-40 flex touch-none items-center border border-main-line bg-surface p-2 shadow-(--shadow-raised) transition-colors duration-150 select-none hover:border-main hover:bg-main-soft focus-visible:border-main md:right-6 md:bottom-6',
+            launcher.dragging ? 'cursor-grabbing border-main' : 'cursor-pointer',
+          )}
         >
           <MoraBot headOnly size={42} title="" />
-          {/* Only MoraBot's head until pointed at; then the label slides open (not on phones). */}
-          <span className="grid grid-cols-[0fr] transition-[grid-template-columns] duration-200 ease-out max-sm:hidden group-hover:grid-cols-[1fr] group-focus-visible:grid-cols-[1fr] motion-reduce:transition-none">
+          {/* Only MoraBot's head until pointed at; then the label slides open (not on phones).
+          Closed while dragging so the launcher stays small under the pointer. */}
+          <span
+            className={cn(
+              'grid grid-cols-[0fr] max-sm:hidden',
+              launcher.dragging
+                ? 'transition-none'
+                : 'transition-[grid-template-columns] duration-200 ease-out group-hover:grid-cols-[1fr] group-focus-visible:grid-cols-[1fr] motion-reduce:transition-none',
+            )}
+          >
             <span className="flex items-center gap-3 overflow-hidden whitespace-nowrap">
               <span className="pl-3 text-left">
                 <span className="block text-sm font-bold text-main">MoraBotにおまかせ</span>
