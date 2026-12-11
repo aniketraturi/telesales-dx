@@ -1041,8 +1041,8 @@ export const EXACT: Readonly<Record<string, string>> = {
   '先に「この枠を押さえる」を押してください。': 'Press "Hold this slot" first.',
   '空いている時間をクリックすると30分の枠が入ります。ドラッグすると、好きな長さで選べます（30分刻み）。':
     'Click a free time for a 30-minute slot, or drag to choose any length (30-minute steps).',
-  'タップすると枠がそこへ移ります。長押ししてそのまま指を動かすと、好きな長さで選べます（30分刻み）。':
-    'Tap to move the slot there. Press and hold, then move your finger, to choose any length (30-minute steps).',
+  'タップすると枠がそこへ移ります。枠の下のつまみを上下に動かすと、長さを変えられます（30分刻み）。':
+    'Tap to move the slot there. Pull the grip under the slot up or down to change its length (30-minute steps).',
   '開始と終了の時刻を確認してください（15分刻み・終了は開始より後）。':
     'Check the start and end (15-minute steps, end after start).',
   ほかの予定と重なっています: 'Overlaps another plan',

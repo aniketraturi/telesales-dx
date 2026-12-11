@@ -216,26 +216,76 @@ export function TimeGrid({
   // A finger on empty time: a tap, a scroll, or (after LONG_PRESS_MS) a drag (12/10).
   const touch = useRef<{
     key: string;
+    column: GridColumn;
+    /** The column's element: where the finger is, in minutes, is measured against it. */
+    element: HTMLElement;
     x: number;
     y: number;
     minutes: number;
     timer: ReturnType<typeof setTimeout> | null;
     dragging: boolean;
+    anchor: number;
+    current: number;
   } | null>(null);
   const endTouch = () => {
     if (touch.current?.timer) clearTimeout(touch.current.timer);
     touch.current = null;
   };
   useEffect(() => endTouch, []);
-  // While a finger drags out a range, the page must not scroll under it.
+  // What the touch listeners below need from the latest render.
+  const latest = useRef<{
+    dayStart: number;
+    pxPerMin: number;
+    step: number;
+    finish: (column: GridColumn, start: number, end: number) => void;
+  } | null>(null);
+  /**
+   * After the long press the finger is followed with touch events, not pointer events (12/11):
+   * a phone may hand the gesture to scrolling and cancel the pointer, while touch events keep
+   * coming, and cancelling them keeps the page still under the finger.
+   */
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    const hold = (event: TouchEvent) => {
-      if (touch.current?.dragging && event.cancelable) event.preventDefault();
+    const move = (event: TouchEvent) => {
+      const finger = touch.current;
+      const point = event.touches[0];
+      if (!finger || !point) return;
+      if (!finger.dragging) {
+        // Moving before the long press: scrolling the day.
+        if (Math.hypot(point.clientX - finger.x, point.clientY - finger.y) > TAP_SLOP_PX) {
+          endTouch();
+        }
+        return;
+      }
+      if (event.cancelable) event.preventDefault();
+      if (!latest.current) return;
+      const { dayStart: start, pxPerMin: scale, step: unit } = latest.current;
+      const rect = finger.element.getBoundingClientRect();
+      const at = snap(start + (point.clientY - rect.top) / scale, unit);
+      finger.current = at === finger.anchor ? at + unit : at;
+      setDrag({ key: finger.key, anchor: finger.anchor, current: finger.current });
     };
-    element.addEventListener('touchmove', hold, { passive: false });
-    return () => element.removeEventListener('touchmove', hold);
+    const end = () => {
+      const finger = touch.current;
+      if (!finger?.dragging) return;
+      endTouch();
+      setDrag(null);
+      latest.current?.finish(finger.column, finger.anchor, finger.current);
+    };
+    const cancel = () => {
+      if (!touch.current?.dragging) return;
+      endTouch();
+      setDrag(null);
+    };
+    element.addEventListener('touchmove', move, { passive: false });
+    element.addEventListener('touchend', end);
+    element.addEventListener('touchcancel', cancel);
+    return () => {
+      element.removeEventListener('touchmove', move);
+      element.removeEventListener('touchend', end);
+      element.removeEventListener('touchcancel', cancel);
+    };
   }, []);
   const [quick, setQuick] = useState<{
     key: string;
@@ -268,6 +318,9 @@ export function TimeGrid({
     }
     onRange?.(column, hhmm(from), hhmm(to));
   };
+  useEffect(() => {
+    latest.current = { dayStart, pxPerMin, step, finish };
+  });
 
   const saveQuick = (column: GridColumn) => {
     if (!quick || !onQuickAdd || quick.saving) return;
@@ -550,6 +603,7 @@ export function TimeGrid({
                     // Weekends, holidays and a whole day of 休み cannot be booked (11/2, 11/17).
                     onRange && (closed ? 'cursor-not-allowed' : 'cursor-cell'),
                   )}
+                  data-column
                   style={{ height, minWidth: minColumnWidth }}
                   onKeyDown={(event) => {
                     if (closed || (event.target as HTMLElement).closest('[data-quick]')) return;
@@ -567,20 +621,24 @@ export function TimeGrid({
                       endTouch();
                       const minutes = minutesAt(event);
                       const key = column.key;
+                      const at = Math.floor(minutes / step) * step;
                       touch.current = {
                         key,
+                        column,
+                        element: event.currentTarget,
                         x: event.clientX,
                         y: event.clientY,
                         minutes,
                         dragging: false,
+                        anchor: at,
+                        current: at + clickMinutes,
                         timer: setTimeout(() => {
-                          if (!touch.current || touch.current.key !== key) return;
-                          touch.current.timer = null;
-                          touch.current.dragging = true;
+                          const finger = touch.current;
+                          if (!finger || finger.key !== key) return;
+                          finger.timer = null;
+                          finger.dragging = true;
                           navigator.vibrate?.(15);
-                          const at = Math.floor(minutes / step) * step;
-                          dragMoved.current = false;
-                          setDrag({ key, anchor: at, current: at + clickMinutes });
+                          setDrag({ key, anchor: finger.anchor, current: finger.current });
                         }, LONG_PRESS_MS),
                       };
                       return;
@@ -592,7 +650,9 @@ export function TimeGrid({
                   }}
                   onPointerMove={(event) => {
                     const finger = touch.current;
-                    if (event.pointerType === 'touch' && finger && !finger.dragging) {
+                    if (event.pointerType === 'touch' && finger) {
+                      // Dragging after the long press is followed by the touch listeners.
+                      if (finger.dragging) return;
                       const far =
                         Math.hypot(event.clientX - finger.x, event.clientY - finger.y) >
                         TAP_SLOP_PX;
@@ -609,25 +669,27 @@ export function TimeGrid({
                   onPointerUp={(event) => {
                     const finger = touch.current;
                     if (event.pointerType === 'touch' && finger) {
+                      // The end of a long-press drag is the touch listeners' (touchend).
+                      if (finger.dragging) return;
                       endTouch();
                       if (finger.key !== column.key) return;
-                      if (!finger.dragging) {
-                        const own =
-                          selection &&
-                          selection.personId === column.personId &&
-                          selection.date === column.date
-                            ? selection
-                            : null;
-                        const [start, end] = tapRange(finger.minutes, step, clickMinutes, own);
-                        finish(column, start, end);
-                        return;
-                      }
+                      const own =
+                        selection &&
+                        selection.personId === column.personId &&
+                        selection.date === column.date
+                          ? selection
+                          : null;
+                      const [start, end] = tapRange(finger.minutes, step, clickMinutes, own);
+                      finish(column, start, end);
+                      return;
                     }
                     if (!drag || drag.key !== column.key) return;
                     setDrag(null);
                     finish(column, drag.anchor, drag.current);
                   }}
                   onPointerCancel={() => {
+                    // A phone may cancel the pointer of a long-press drag; the touch goes on.
+                    if (touch.current?.dragging) return;
                     endTouch();
                     setDrag(null);
                   }}
@@ -721,6 +783,33 @@ export function TimeGrid({
                         <span className="absolute -top-5 left-0 bg-main px-1.5 text-[10px] leading-4 font-bold text-white tabular-nums">
                           {selection.start}–{selection.end}
                         </span>
+                        {onRange && !closed && (
+                          // The grip (12/11): pull the slot's lower edge to set its length. It
+                          // never scrolls the page, so a phone cannot take the drag over.
+                          <div
+                            data-resize
+                            aria-label="終わりの時刻を上下に動かす"
+                            className="pointer-events-auto absolute inset-x-0 -bottom-4 flex h-8 cursor-ns-resize touch-none items-center justify-center"
+                            onPointerDown={(event) => {
+                              if (event.button !== 0) return;
+                              event.stopPropagation();
+                              event.currentTarget
+                                .closest<HTMLElement>('[data-column]')
+                                ?.setPointerCapture(event.pointerId);
+                              endTouch();
+                              dragMoved.current = true;
+                              setDrag({
+                                key: column.key,
+                                anchor: toMinutes(selection.start),
+                                current: toMinutes(selection.end),
+                              });
+                            }}
+                          >
+                            <span className="flex h-3 w-12 items-center justify-center rounded-full border border-surface bg-main shadow-sm">
+                              <span className="h-0.5 w-6 rounded-full bg-white/80" />
+                            </span>
+                          </div>
+                        )}
                       </div>
                     )}
 

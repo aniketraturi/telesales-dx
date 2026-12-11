@@ -47,6 +47,21 @@ const finger = (clientY: number, clientX = 50) => ({
   clientY,
 });
 
+/** A touch event at clientY, as a phone sends it (jsdom has no Touch to build one with). */
+function touchEvent(type: string, clientY?: number) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  const touches = clientY === undefined ? [] : [{ clientX: 50, clientY }];
+  Object.defineProperty(event, 'touches', { value: touches });
+  return event;
+}
+
+/** The grip under the chosen slot. */
+function gripOf(area: HTMLElement): HTMLElement {
+  const grip = area.querySelector<HTMLElement>('[data-resize]');
+  if (!grip) throw new Error('no grip under the slot');
+  return grip;
+}
+
 describe('tapRange', () => {
   it('keeps the length of the slot chosen so far, or makes the click length', () => {
     expect(tapRange(14 * 60 + 10, 30, 30, { start: '10:00', end: '11:30' })).toEqual([
@@ -75,8 +90,9 @@ describe('TimeGrid on a phone', () => {
   it('a finger that moves at once scrolls: nothing is chosen', () => {
     const { onRange, area } = grid({ start: '10:00', end: '11:00' });
     fireEvent.pointerDown(area, finger(300));
-    fireEvent.pointerMove(area, finger(340));
-    fireEvent.pointerUp(area, finger(340));
+    area.dispatchEvent(touchEvent('touchmove', 340));
+    fireEvent.pointerCancel(area, finger(340));
+    area.dispatchEvent(touchEvent('touchend'));
     act(() => vi.advanceTimersByTime(LONG_PRESS_MS * 2));
     expect(onRange).not.toHaveBeenCalled();
   });
@@ -85,18 +101,29 @@ describe('TimeGrid on a phone', () => {
     const { onRange, area } = grid({ start: '10:00', end: '10:30' });
     fireEvent.pointerDown(area, finger(300));
     act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
-    fireEvent.pointerMove(area, finger(360));
-    fireEvent.pointerMove(area, finger(420));
+    area.dispatchEvent(touchEvent('touchmove', 360));
+    area.dispatchEvent(touchEvent('touchmove', 420));
     fireEvent.pointerUp(area, finger(420));
+    area.dispatchEvent(touchEvent('touchend'));
     expect(onRange).toHaveBeenCalledTimes(1);
     expect(onRange).toHaveBeenCalledWith(expect.anything(), '14:00', '16:00');
+  });
+
+  it('a long-press drag survives the phone cancelling the pointer (12/11)', () => {
+    const { onRange, area } = grid({ start: '10:00', end: '10:30' });
+    fireEvent.pointerDown(area, finger(300));
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    fireEvent.pointerCancel(area, finger(310));
+    area.dispatchEvent(touchEvent('touchmove', 390));
+    area.dispatchEvent(touchEvent('touchend'));
+    expect(onRange).toHaveBeenCalledWith(expect.anything(), '14:00', '15:30');
   });
 
   it('the page does not scroll while a range is dragged out', () => {
     const { area } = grid();
     fireEvent.pointerDown(area, finger(300));
     act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
-    const move = new Event('touchmove', { bubbles: true, cancelable: true });
+    const move = touchEvent('touchmove', 330);
     area.dispatchEvent(move);
     expect(move.defaultPrevented).toBe(true);
   });
@@ -104,9 +131,35 @@ describe('TimeGrid on a phone', () => {
   it('before the long press, the page scrolls as usual', () => {
     const { area } = grid();
     fireEvent.pointerDown(area, finger(300));
-    const move = new Event('touchmove', { bubbles: true, cancelable: true });
+    const move = touchEvent('touchmove', 302);
     area.dispatchEvent(move);
     expect(move.defaultPrevented).toBe(false);
+  });
+
+  it('pulling the grip under the slot sets its length, with a finger (12/11)', () => {
+    const { onRange, area } = grid({ start: '14:00', end: '14:30' });
+    const grip = gripOf(area);
+    // The grip never scrolls the page, so the phone cannot take the drag over.
+    expect(grip.className).toContain('touch-none');
+    fireEvent.pointerDown(grip, finger(330));
+    fireEvent.pointerMove(area, finger(360));
+    fireEvent.pointerMove(area, finger(450));
+    fireEvent.pointerUp(area, finger(450));
+    expect(onRange).toHaveBeenCalledTimes(1);
+    expect(onRange).toHaveBeenCalledWith(expect.anything(), '14:00', '16:30');
+  });
+
+  it('the grip works with a mouse too, and a press without moving keeps the slot', () => {
+    const { onRange, area } = grid({ start: '14:00', end: '15:00' });
+    const grip = gripOf(area);
+    const mouse = (clientY: number) => ({ pointerType: 'mouse', pointerId: 3, button: 0, clientY });
+    fireEvent.pointerDown(grip, mouse(360));
+    fireEvent.pointerUp(area, mouse(360));
+    expect(onRange).toHaveBeenLastCalledWith(expect.anything(), '14:00', '15:00');
+    fireEvent.pointerDown(grip, mouse(360));
+    fireEvent.pointerMove(area, mouse(420));
+    fireEvent.pointerUp(area, mouse(420));
+    expect(onRange).toHaveBeenLastCalledWith(expect.anything(), '14:00', '16:00');
   });
 
   it('a mouse still clicks a 30-minute slot and drags any length (unchanged)', () => {
