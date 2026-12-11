@@ -108,18 +108,12 @@ export const LONG_PRESS_MS = 350;
 const TAP_SLOP_PX = 10;
 
 /**
- * A tap on a phone moves the chosen slot there, keeping its length (12/10); with no slot in
- * that column yet, it makes one of `clickMinutes`.
+ * A tap on a phone always makes a fresh slot of `clickMinutes` (30) there (12/11): a length
+ * chosen by dragging before is not carried over. Only press, hold and drag sets another length.
  */
-export function tapRange(
-  minutes: number,
-  step: number,
-  clickMinutes: number,
-  current?: { start: string; end: string } | null,
-): [number, number] {
+export function tapRange(minutes: number, step: number, clickMinutes: number): [number, number] {
   const start = Math.floor(minutes / step) * step;
-  const length = current ? toMinutes(current.end) - toMinutes(current.start) : 0;
-  return [start, start + (length > 0 ? length : clickMinutes)];
+  return [start, start + clickMinutes];
 }
 
 /** Re-renders every minute so the now-line moves. */
@@ -603,7 +597,6 @@ export function TimeGrid({
                     // Weekends, holidays and a whole day of 休み cannot be booked (11/2, 11/17).
                     onRange && (closed ? 'cursor-not-allowed' : 'cursor-cell'),
                   )}
-                  data-column
                   style={{ height, minWidth: minColumnWidth }}
                   onKeyDown={(event) => {
                     if (closed || (event.target as HTMLElement).closest('[data-quick]')) return;
@@ -673,13 +666,7 @@ export function TimeGrid({
                       if (finger.dragging) return;
                       endTouch();
                       if (finger.key !== column.key) return;
-                      const own =
-                        selection &&
-                        selection.personId === column.personId &&
-                        selection.date === column.date
-                          ? selection
-                          : null;
-                      const [start, end] = tapRange(finger.minutes, step, clickMinutes, own);
+                      const [start, end] = tapRange(finger.minutes, step, clickMinutes);
                       finish(column, start, end);
                       return;
                     }
@@ -783,33 +770,6 @@ export function TimeGrid({
                         <span className="absolute -top-5 left-0 bg-main px-1.5 text-[10px] leading-4 font-bold text-white tabular-nums">
                           {selection.start}–{selection.end}
                         </span>
-                        {onRange && !closed && (
-                          // The grip (12/11): pull the slot's lower edge to set its length. It
-                          // never scrolls the page, so a phone cannot take the drag over.
-                          <div
-                            data-resize
-                            aria-label="終わりの時刻を上下に動かす"
-                            className="pointer-events-auto absolute inset-x-0 -bottom-4 flex h-8 cursor-ns-resize touch-none items-center justify-center"
-                            onPointerDown={(event) => {
-                              if (event.button !== 0) return;
-                              event.stopPropagation();
-                              event.currentTarget
-                                .closest<HTMLElement>('[data-column]')
-                                ?.setPointerCapture(event.pointerId);
-                              endTouch();
-                              dragMoved.current = true;
-                              setDrag({
-                                key: column.key,
-                                anchor: toMinutes(selection.start),
-                                current: toMinutes(selection.end),
-                              });
-                            }}
-                          >
-                            <span className="flex h-3 w-12 items-center justify-center rounded-full border border-surface bg-main shadow-sm">
-                              <span className="h-0.5 w-6 rounded-full bg-white/80" />
-                            </span>
-                          </div>
-                        )}
                       </div>
                     )}
 
