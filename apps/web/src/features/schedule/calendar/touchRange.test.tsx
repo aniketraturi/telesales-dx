@@ -55,29 +55,18 @@ function touchEvent(type: string, clientY?: number) {
   return event;
 }
 
-/** The grip under the chosen slot. */
-function gripOf(area: HTMLElement): HTMLElement {
-  const grip = area.querySelector<HTMLElement>('[data-resize]');
-  if (!grip) throw new Error('no grip under the slot');
-  return grip;
-}
-
 describe('tapRange', () => {
-  it('keeps the length of the slot chosen so far, or makes the click length', () => {
-    expect(tapRange(14 * 60 + 10, 30, 30, { start: '10:00', end: '11:30' })).toEqual([
-      14 * 60,
-      15 * 60 + 30,
-    ]);
-    expect(tapRange(14 * 60 + 10, 30, 30, null)).toEqual([14 * 60, 14 * 60 + 30]);
+  it('always makes a 30-minute slot, whatever was chosen before (12/11)', () => {
+    expect(tapRange(14 * 60 + 10, 30, 30)).toEqual([14 * 60, 14 * 60 + 30]);
   });
 });
 
 describe('TimeGrid on a phone', () => {
-  it('a tap moves the slot there, keeping its length', () => {
+  it('a tap makes a 30-minute slot, even after a longer one was chosen (12/11)', () => {
     const { onRange, area } = grid({ start: '10:00', end: '11:30' });
     fireEvent.pointerDown(area, finger(300));
     fireEvent.pointerUp(area, finger(300));
-    expect(onRange).toHaveBeenCalledWith(expect.anything(), '14:00', '15:30');
+    expect(onRange).toHaveBeenCalledWith(expect.anything(), '14:00', '14:30');
   });
 
   it('a tap with nothing chosen yet makes a 30-minute slot', () => {
@@ -85,6 +74,23 @@ describe('TimeGrid on a phone', () => {
     fireEvent.pointerDown(area, finger(300));
     fireEvent.pointerUp(area, finger(300));
     expect(onRange).toHaveBeenCalledWith(expect.anything(), '14:00', '14:30');
+  });
+
+  it('drag a length, lift the finger, tap again: 30 minutes again from the tap (12/11)', () => {
+    const { onRange, area } = grid();
+    fireEvent.pointerDown(area, finger(300));
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    area.dispatchEvent(touchEvent('touchmove', 420));
+    area.dispatchEvent(touchEvent('touchend'));
+    expect(onRange).toHaveBeenLastCalledWith(expect.anything(), '14:00', '16:00');
+    fireEvent.pointerDown(area, finger(120));
+    fireEvent.pointerUp(area, finger(120));
+    expect(onRange).toHaveBeenLastCalledWith(expect.anything(), '11:00', '11:30');
+  });
+
+  it('there is no grip under the slot (12/11): only press, hold and drag sets a length', () => {
+    const { area } = grid({ start: '14:00', end: '14:30' });
+    expect(area.querySelector('[data-resize]')).toBeNull();
   });
 
   it('a finger that moves at once scrolls: nothing is chosen', () => {
@@ -134,32 +140,6 @@ describe('TimeGrid on a phone', () => {
     const move = touchEvent('touchmove', 302);
     area.dispatchEvent(move);
     expect(move.defaultPrevented).toBe(false);
-  });
-
-  it('pulling the grip under the slot sets its length, with a finger (12/11)', () => {
-    const { onRange, area } = grid({ start: '14:00', end: '14:30' });
-    const grip = gripOf(area);
-    // The grip never scrolls the page, so the phone cannot take the drag over.
-    expect(grip.className).toContain('touch-none');
-    fireEvent.pointerDown(grip, finger(330));
-    fireEvent.pointerMove(area, finger(360));
-    fireEvent.pointerMove(area, finger(450));
-    fireEvent.pointerUp(area, finger(450));
-    expect(onRange).toHaveBeenCalledTimes(1);
-    expect(onRange).toHaveBeenCalledWith(expect.anything(), '14:00', '16:30');
-  });
-
-  it('the grip works with a mouse too, and a press without moving keeps the slot', () => {
-    const { onRange, area } = grid({ start: '14:00', end: '15:00' });
-    const grip = gripOf(area);
-    const mouse = (clientY: number) => ({ pointerType: 'mouse', pointerId: 3, button: 0, clientY });
-    fireEvent.pointerDown(grip, mouse(360));
-    fireEvent.pointerUp(area, mouse(360));
-    expect(onRange).toHaveBeenLastCalledWith(expect.anything(), '14:00', '15:00');
-    fireEvent.pointerDown(grip, mouse(360));
-    fireEvent.pointerMove(area, mouse(420));
-    fireEvent.pointerUp(area, mouse(420));
-    expect(onRange).toHaveBeenLastCalledWith(expect.anything(), '14:00', '16:00');
   });
 
   it('a mouse still clicks a 30-minute slot and drags any length (unchanged)', () => {
