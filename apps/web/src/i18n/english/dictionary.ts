@@ -1041,6 +1041,8 @@ export const EXACT: Readonly<Record<string, string>> = {
   '先に「この枠を押さえる」を押してください。': 'Press "Hold this slot" first.',
   '空いている時間をクリックすると30分の枠が入ります。ドラッグすると、好きな長さで選べます（30分刻み）。':
     'Click a free time for a 30-minute slot, or drag to choose any length (30-minute steps).',
+  'タップすると枠がそこへ移ります。長押ししてそのまま指を動かすと、好きな長さで選べます（30分刻み）。':
+    'Tap to move the slot there. Press and hold, then move your finger, to choose any length (30-minute steps).',
   '開始と終了の時刻を確認してください（15分刻み・終了は開始より後）。':
     'Check the start and end (15-minute steps, end after start).',
   ほかの予定と重なっています: 'Overlaps another plan',
@@ -2182,6 +2184,7 @@ export const PATTERNS: readonly (readonly [string, string])[] = [
   ],
   ['「{0}」（{1}）と重なっています。', 'Overlaps "{0}" ({1}).'],
   ['「{0}」と時間が重なっています。', 'Overlaps "{0}".'],
+  ['終日の予定「{0}」があります。', 'There is an all-day plan "{0}".'],
   ['お休みの時間です（{0}）。', 'Time off ({0}).'],
   [
     'このファイルは「{0}」としてすでに取り込まれています。',

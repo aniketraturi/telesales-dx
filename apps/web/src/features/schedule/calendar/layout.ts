@@ -72,9 +72,13 @@ export function placeEvents(
   return placed;
 }
 
-/** Busy minutes of a day, merged (anything all-day — a plan or time off — fills the day). */
+/**
+ * Busy minutes of a day, merged. All-day time off fills the day; an all-day plan (「台帳作成」
+ * etc.) has no time, so it takes none: appointments can still go in that day (12/10, was 10/30).
+ */
 export function busyRanges(events: CalendarEvent[], date: string): [number, number][] {
   const ranges = events
+    .filter((event) => !(event.allDay && event.kind !== 'timeoff'))
     .map((event): [number, number] =>
       event.allDay
         ? [0, 24 * 60]

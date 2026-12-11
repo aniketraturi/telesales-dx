@@ -25,7 +25,7 @@ export function slotProblemText(problem: unknown): string {
       return `営業予定あり：営業がテレマアポ停止にしている時間です（${rangeText(value.startsAt, value.endsAt)}）。`;
     case 'OVERLAP':
       return value.startsAt
-        ? `「${value.title}」（${formatRange(value.startsAt, value.endsAt)}）と重なっています。`
+        ? `「${value.title}」（${rangeText(value.startsAt, value.endsAt)}）と重なっています。`
         : 'ほかの予定と重なっています。';
     case 'LOCKED':
       return `${value.by}さんがこの時間帯を編集中です。`;

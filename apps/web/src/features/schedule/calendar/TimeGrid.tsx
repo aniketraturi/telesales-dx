@@ -102,6 +102,26 @@ function snap(minutes: number, step: number): number {
   return Math.round(minutes / step) * step;
 }
 
+/** Phones (12/10): holding this long, then moving, drags out a range instead of scrolling. */
+export const LONG_PRESS_MS = 350;
+/** A finger that moves further than this before the long press is scrolling, not tapping. */
+const TAP_SLOP_PX = 10;
+
+/**
+ * A tap on a phone moves the chosen slot there, keeping its length (12/10); with no slot in
+ * that column yet, it makes one of `clickMinutes`.
+ */
+export function tapRange(
+  minutes: number,
+  step: number,
+  clickMinutes: number,
+  current?: { start: string; end: string } | null,
+): [number, number] {
+  const start = Math.floor(minutes / step) * step;
+  const length = current ? toMinutes(current.end) - toMinutes(current.start) : 0;
+  return [start, start + (length > 0 ? length : clickMinutes)];
+}
+
 /** Re-renders every minute so the now-line moves. */
 export function useNow(): { date: string; minutes: number } {
   const [now, setNow] = useState(() => new Date());
@@ -193,6 +213,30 @@ export function TimeGrid({
   const showsToday = columns.some((column) => column.date === now.date);
   const [drag, setDrag] = useState<{ key: string; anchor: number; current: number } | null>(null);
   const dragMoved = useRef(false);
+  // A finger on empty time: a tap, a scroll, or (after LONG_PRESS_MS) a drag (12/10).
+  const touch = useRef<{
+    key: string;
+    x: number;
+    y: number;
+    minutes: number;
+    timer: ReturnType<typeof setTimeout> | null;
+    dragging: boolean;
+  } | null>(null);
+  const endTouch = () => {
+    if (touch.current?.timer) clearTimeout(touch.current.timer);
+    touch.current = null;
+  };
+  useEffect(() => endTouch, []);
+  // While a finger drags out a range, the page must not scroll under it.
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element) return;
+    const hold = (event: TouchEvent) => {
+      if (touch.current?.dragging && event.cancelable) event.preventDefault();
+    };
+    element.addEventListener('touchmove', hold, { passive: false });
+    return () => element.removeEventListener('touchmove', hold);
+  }, []);
   const [quick, setQuick] = useState<{
     key: string;
     start: number;
@@ -501,7 +545,7 @@ export function TimeGrid({
                   tabIndex={onRange ? 0 : undefined}
                   aria-label={onRange ? columnLabel?.(column) : undefined}
                   className={cn(
-                    'relative flex-1 border-l border-line select-none',
+                    'relative flex-1 border-l border-line select-none [-webkit-touch-callout:none]',
                     column.off ? 'bg-off' : column.dayOff ? 'bg-dayoff' : 'bg-surface',
                     // Weekends, holidays and a whole day of 休み cannot be booked (11/2, 11/17).
                     onRange && (closed ? 'cursor-not-allowed' : 'cursor-cell'),
@@ -515,15 +559,46 @@ export function TimeGrid({
                     }
                   }}
                   onPointerDown={(event) => {
-                    if (!onRange || closed || event.button !== 0 || event.pointerType === 'touch')
-                      return;
+                    if (!onRange || closed || event.button !== 0) return;
                     if ((event.target as HTMLElement).closest('[data-event]')) return;
+                    if (event.pointerType === 'touch') {
+                      // Phones (12/10): a tap moves the slot; hold, then move, to drag a range.
+                      // A finger that moves at once is scrolling the day, so nothing happens.
+                      endTouch();
+                      const minutes = minutesAt(event);
+                      const key = column.key;
+                      touch.current = {
+                        key,
+                        x: event.clientX,
+                        y: event.clientY,
+                        minutes,
+                        dragging: false,
+                        timer: setTimeout(() => {
+                          if (!touch.current || touch.current.key !== key) return;
+                          touch.current.timer = null;
+                          touch.current.dragging = true;
+                          navigator.vibrate?.(15);
+                          const at = Math.floor(minutes / step) * step;
+                          dragMoved.current = false;
+                          setDrag({ key, anchor: at, current: at + clickMinutes });
+                        }, LONG_PRESS_MS),
+                      };
+                      return;
+                    }
                     event.currentTarget.setPointerCapture(event.pointerId);
                     const at = Math.floor(minutesAt(event) / step) * step;
                     dragMoved.current = false;
                     setDrag({ key: column.key, anchor: at, current: at + clickMinutes });
                   }}
                   onPointerMove={(event) => {
+                    const finger = touch.current;
+                    if (event.pointerType === 'touch' && finger && !finger.dragging) {
+                      const far =
+                        Math.hypot(event.clientX - finger.x, event.clientY - finger.y) >
+                        TAP_SLOP_PX;
+                      if (far) endTouch();
+                      return;
+                    }
                     if (!drag || drag.key !== column.key) return;
                     const at = snap(minutesAt(event), step);
                     if (Math.abs(at - drag.anchor) >= step) dragMoved.current = true;
@@ -531,21 +606,34 @@ export function TimeGrid({
                       setDrag({ ...drag, current: at === drag.anchor ? at + step : at });
                     }
                   }}
-                  onPointerUp={() => {
+                  onPointerUp={(event) => {
+                    const finger = touch.current;
+                    if (event.pointerType === 'touch' && finger) {
+                      endTouch();
+                      if (finger.key !== column.key) return;
+                      if (!finger.dragging) {
+                        const own =
+                          selection &&
+                          selection.personId === column.personId &&
+                          selection.date === column.date
+                            ? selection
+                            : null;
+                        const [start, end] = tapRange(finger.minutes, step, clickMinutes, own);
+                        finish(column, start, end);
+                        return;
+                      }
+                    }
                     if (!drag || drag.key !== column.key) return;
                     setDrag(null);
                     finish(column, drag.anchor, drag.current);
                   }}
-                  onPointerCancel={() => setDrag(null)}
-                  onClick={(event) => {
-                    // Touch: a tap makes a range of clickMinutes (dragging would fight scrolling).
-                    const native = event.nativeEvent as globalThis.PointerEvent;
-                    if (!onRange || closed || native.pointerType !== 'touch') return;
-                    if ((event.target as HTMLElement).closest('[data-event]')) return;
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    const at =
-                      Math.floor((dayStart + (event.clientY - rect.top) / pxPerMin) / step) * step;
-                    finish(column, at, at + clickMinutes);
+                  onPointerCancel={() => {
+                    endTouch();
+                    setDrag(null);
+                  }}
+                  onContextMenu={(event) => {
+                    // A long press must not open the phone's menu or start selecting text.
+                    if (touch.current) event.preventDefault();
                   }}
                 >
                   {/* Outside office hours */}
