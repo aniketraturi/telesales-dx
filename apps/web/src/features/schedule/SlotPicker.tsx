@@ -254,7 +254,7 @@ export function SlotDay({
       </p>
       {/* Phones and tablets (12/10). */}
       <p className="hidden text-xs text-ink-sub pointer-coarse:block">
-        タップすると枠がそこへ移ります。長押ししてそのまま指を動かすと、好きな長さで選べます（30分刻み）。
+        タップすると枠がそこへ移ります。枠の下のつまみを上下に動かすと、長さを変えられます（30分刻み）。
       </p>
     </>
   );
